@@ -66,7 +66,7 @@ module.exports = (r) => {
           `UPDATE users SET name=$2, phone=$3, role=$4, store_id=$5, region_id=$6, is_approver=$7, active=$8, booking_link=NULLIF($9,'') WHERE id=$1 RETURNING id`,
           [id, name, phone, role, storeId, regionId, !!b.is_approver, b.active !== false, booking]);
         if (!u) throw new HttpError(404, 'not_found');
-        if (b.active === false) await db.query('DELETE FROM sessions WHERE user_id=$1', [id]);
+        if (b.active === false) { await db.query('DELETE FROM sessions WHERE user_id=$1', [id]); require('../realtime').disconnect(id); }
         // Saving a person unlocks their sign-in (clears wrong-code lockout).
         await db.query('DELETE FROM login_codes WHERE phone=$1', [phone]);
       } else {

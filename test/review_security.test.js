@@ -139,3 +139,33 @@ test('approving a scheduled draft keeps the author\'s send time', async () => {
   assert.equal(row.status, 'scheduled');
   assert.equal(new Date(row.send_at).toISOString(), later);
 });
+
+test('junk JSON bodies and non-numeric ids get 400, never 500', async () => {
+  const c = await h.login(fx.users.mgr1);
+  for (const [m, p, b] of [['POST', '/api/auth/request', 'null'], ['PUT', '/api/me', 'null'], ['POST', '/api/chats/direct', '{"user_id":"abc"}'],
+    ['POST', '/api/posts', '{"title":"x","image_media_id":"abc","audience":{"stores":[1]}}'], ['POST', '/api/stories', '{"category":"team","body":"hello there","image_media_id":"zz"}']]) {
+    const r = await c.req(m, p, b, { 'Content-Type': 'application/json' });
+    assert.ok(r.status < 500, `${m} ${p} ${b} -> ${r.status}`);
+  }
+});
+
+test('SSE: at most 5 open streams per person; deactivating a person closes their streams', async () => {
+  const s = await h.login(fx.users.staff4);
+  const streams = [];
+  for (let i = 0; i < 7; i++) streams.push(sse(s.cookie));
+  await new Promise((r) => setTimeout(r, 300));
+  const realtime = require('../src/realtime');
+  // count open server-side streams via publish fan-out
+  const chat = await h.db.one(`SELECT id FROM chats WHERE group_key=$1`, ['store:' + fx.stores[3].id]);
+  const m4 = await h.login(fx.users.mgr4);
+  await m4.post(`/api/chats/${chat.id}/messages`, { body: 'fanout-check' });
+  await new Promise((r) => setTimeout(r, 300));
+  const got = streams.filter((x) => x.events.join('').includes('fanout-check')).length;
+  assert.equal(got, 5);
+  const admin = h.client(`pf_sid=${(await require('../src/auth').createSession(fx.users.admin.id)).cookieValue}`);
+  const u = fx.users.staff4;
+  await admin.put(`/api/admin/users/${u.id}`, { name: u.name, phone: u.phone, role: 'staff', store_id: fx.stores[3].id, active: false });
+  assert.equal(realtime.isOnline(u.id), false);
+  streams.forEach((x) => x.close());
+  await admin.put(`/api/admin/users/${u.id}`, { name: u.name, phone: u.phone, role: 'staff', store_id: fx.stores[3].id, active: true });
+});

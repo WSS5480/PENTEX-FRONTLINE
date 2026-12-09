@@ -77,7 +77,7 @@ async function serveStatic(req, res, pathname) {
   if (rel === '/sw.js') headers['Service-Worker-Allowed'] = '/';
   res.writeHead(200, headers);
   if (req.method === 'HEAD') return res.end(), true;
-  fs.createReadStream(file).pipe(res);
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
   return true;
 }
 
@@ -116,6 +116,8 @@ function createHandler(router) {
       await serveStatic(req, res, '/index.html');
     } catch (e) {
       if (e instanceof HttpError) return json(res, e.status, { error: e.message, ...(e.extra || {}) }, SECURITY_HEADERS);
+      // Postgres "bad input" class (22xxx: not a number/date, out of range) = the client sent junk, not a server bug.
+      if (e && typeof e.code === 'string' && e.code.startsWith('22')) return json(res, 400, { error: 'bad_request' }, SECURITY_HEADERS);
       console.error('[http] error', req.method, pathname, e);
       return json(res, 500, { error: 'server_error' }, SECURITY_HEADERS);
     }
@@ -165,6 +167,9 @@ async function start({ port = config.port, runScheduler = true } = {}) {
 }
 
 if (require.main === module) {
+  // Log, don't die, on a stray rejected promise (e.g. a push send nobody awaited): one bad send must not
+  // take every store offline mid-Monday.
+  process.on('unhandledRejection', (e) => console.error('[process] unhandled rejection', e));
   start().catch((e) => { console.error(e); process.exit(1); });
   const shutdown = () => { console.log('shutting down'); process.exit(0); };
   process.on('SIGTERM', shutdown);

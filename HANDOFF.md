@@ -202,6 +202,7 @@ Added during the build:
 - 2026-12-09 - Review fix: media IDOR via post image id; bottom-10 inference by staff (middle tier/rank hidden too); stale manager/RM pointers leaking private alerts; approval kept author's send time; bad `week`/`since`/`before` query values return 400 not 500. Tests: `test/review_security.test.js`.
 - 2026-12-09 - Review fix: Run now / scheduled double-send; tier import retry until this week lands; posts stuck in `sending` re-queued on boot; DST tests. Tests: `test/review_scheduler.test.js`.
 - 2026-12-09 - Review fix: per-phone daily wrong-code cap; aborted uploads no longer leave partial files (plus boot cleanup); SMS consent box not pre-checked. Tests: `test/review_upload.test.js`, auth test.
+- 2026-12-09 - Review fix: junk JSON / non-numeric ids return 400 (Postgres 22xxx mapped centrally) instead of 500; file streams can't crash the process; unhandled rejections are logged not fatal; max 5 SSE streams per person; deactivating a person closes their live streams.
 - 2026-12-09 - QA fixes: app shell missing after phone login (login screen reused `#view`); chat composer hidden behind tab bar; `[hidden]` overridden by flex; progress beacon SQL type error; stale async views overwriting newer screens (each route now renders into a fresh container); personal-note texts kept `{first_name}`.
 
 ## 7. Open items

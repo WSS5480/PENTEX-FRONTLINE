@@ -134,11 +134,11 @@ async function serve(req, res, media) {
     }
     res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${total}`, 'Content-Length': end - start + 1 });
     if (req.method === 'HEAD') return res.end();
-    return fs.createReadStream(file, { start, end }).pipe(res);
+    return fs.createReadStream(file, { start, end }).on('error', () => res.destroy()).pipe(res);
   }
   res.writeHead(200, { ...headers, 'Content-Length': total });
   if (req.method === 'HEAD') return res.end();
-  fs.createReadStream(file).pipe(res);
+  fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
 module.exports = { saveUpload, registerFile, probeDuration, serve, sniff, ensureDir, cleanTemp };

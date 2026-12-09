@@ -33,7 +33,10 @@ function readBody(req, limit = 1024 * 1024) {
 async function readJson(req, limit) {
   const buf = await readBody(req, limit);
   if (!buf.length) return {};
-  try { return JSON.parse(buf.toString('utf8')); } catch { throw new HttpError(400, 'bad_json'); }
+  let v;
+  try { v = JSON.parse(buf.toString('utf8')); } catch { throw new HttpError(400, 'bad_json'); }
+  // Routes destructure the body: anything but an object (null, a number, a string) is treated as empty.
+  return v && typeof v === 'object' ? v : {};
 }
 
 async function readForm(req, limit = 64 * 1024) {
