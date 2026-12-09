@@ -1,0 +1,123 @@
+'use strict';
+// Uploads (raw body, type sniffed from magic bytes, size-limited) and Range-capable streaming.
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
+const config = require('./config');
+const db = require('./db');
+const { HttpError } = require('./http');
+const { randomId } = require('./util');
+
+function ensureDir() { fs.mkdirSync(config.mediaDir, { recursive: true }); }
+
+function sniff(buf) {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { kind: 'image', mime: 'image/jpeg', ext: 'jpg' };
+  if (buf.slice(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { kind: 'image', mime: 'image/png', ext: 'png' };
+  if (buf.slice(0, 4).toString('latin1') === 'GIF8') return { kind: 'image', mime: 'image/gif', ext: 'gif' };
+  if (buf.slice(0, 4).toString('latin1') === 'RIFF' && buf.slice(8, 12).toString('latin1') === 'WEBP') return { kind: 'image', mime: 'image/webp', ext: 'webp' };
+  if (buf.slice(4, 8).toString('latin1') === 'ftyp') {
+    const brand = buf.slice(8, 12).toString('latin1');
+    if (/^(heic|heix|hevc|mif1|msf1)$/.test(brand)) return { kind: 'image', mime: 'image/heic', ext: 'heic' };
+    if (brand === 'qt  ') return { kind: 'video', mime: 'video/quicktime', ext: 'mov' };
+    return { kind: 'video', mime: 'video/mp4', ext: 'mp4' };
+  }
+  if (buf[0] === 0x1a && buf[1] === 0x45 && buf[2] === 0xdf && buf[3] === 0xa3) return { kind: 'video', mime: 'video/webm', ext: 'webm' };
+  return null;
+}
+
+/**
+ * Stream request body to disk. `want` = 'image' | 'video' | 'any'.
+ * Rejects wrong type (415) or too large (413). Returns media row.
+ */
+async function saveUpload(req, user, want = 'any') {
+  ensureDir();
+  const declared = Number(req.headers['content-length'] || 0);
+  const limit = want === 'image' ? config.maxImageBytes : config.maxVideoBytes;
+  if (declared && declared > limit) throw new HttpError(413, 'too_large');
+  const tmp = path.join(config.mediaDir, `.up-${randomId(12)}`);
+  const out = fs.createWriteStream(tmp);
+  let size = 0; let head = Buffer.alloc(0); let aborted = null;
+  await new Promise((resolve, reject) => {
+    req.on('data', (c) => {
+      if (aborted) return;
+      size += c.length;
+      if (head.length < 16) head = Buffer.concat([head, c.slice(0, 16)]);
+      if (size > limit) { aborted = new HttpError(413, 'too_large'); req.unpipe(out); out.destroy(); resolve(); return; }
+      if (!out.write(c)) { req.pause(); out.once('drain', () => req.resume()); }
+    });
+    req.on('end', () => { if (!aborted) out.end(resolve); });
+    req.on('error', reject);
+    out.on('error', reject);
+  });
+  const cleanup = () => fs.promises.unlink(tmp).catch(() => {});
+  if (aborted) { await cleanup(); throw aborted; }
+  if (!size) { await cleanup(); throw new HttpError(400, 'empty_file'); }
+  const t = sniff(head);
+  if (!t || (want !== 'any' && t.kind !== want)) { await cleanup(); throw new HttpError(415, 'unsupported_type'); }
+  if (t.kind === 'image' && size > config.maxImageBytes) { await cleanup(); throw new HttpError(413, 'too_large'); }
+  const name = `${Date.now()}-${randomId(9)}.${t.ext}`;
+  const final = path.join(config.mediaDir, name);
+  await fs.promises.rename(tmp, final);
+  const original = String(req.headers['x-filename'] || name).replace(/[^\w.\- ]+/g, '_').slice(0, 120);
+  return db.one(
+    `INSERT INTO media(kind,filename,mime,size,path,uploaded_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id, kind, mime, size, filename`,
+    [t.kind, original, t.mime, size, name, user ? user.id : null]);
+}
+
+/** Register an existing file (seed script). */
+async function registerFile(filePath, kind, mime, userId) {
+  ensureDir();
+  const ext = path.extname(filePath) || (kind === 'video' ? '.mp4' : '.png');
+  const name = `${Date.now()}-${randomId(9)}${ext}`;
+  await fs.promises.copyFile(filePath, path.join(config.mediaDir, name));
+  const size = (await fs.promises.stat(filePath)).size;
+  return db.one(`INSERT INTO media(kind,filename,mime,size,path,uploaded_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [kind, path.basename(filePath), mime, size, name, userId || null]);
+}
+
+function probeDuration(media) {
+  return new Promise((resolve) => {
+    execFile('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', path.join(config.mediaDir, media.path)], { timeout: 15000 }, (err, stdout) => {
+      if (err) return resolve(null);
+      const n = Number(String(stdout).trim());
+      resolve(Number.isFinite(n) && n > 0 ? n : null);
+    });
+  });
+}
+
+/** Stream a media file with HTTP Range support (206 partial content). */
+async function serve(req, res, media) {
+  const file = path.join(config.mediaDir, path.basename(media.path));
+  let stat;
+  try { stat = await fs.promises.stat(file); } catch { throw new HttpError(404, 'not_found'); }
+  const total = stat.size;
+  const headers = {
+    'Content-Type': media.mime,
+    'Accept-Ranges': 'bytes',
+    'Cache-Control': 'private, max-age=3600',
+    'X-Content-Type-Options': 'nosniff',
+    'Content-Disposition': 'inline',
+  };
+  const range = req.headers.range;
+  if (range) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(range.trim());
+    let start; let end;
+    if (m && (m[1] !== '' || m[2] !== '')) {
+      if (m[1] === '') { start = Math.max(0, total - Number(m[2])); end = total - 1; } // suffix range
+      else { start = Number(m[1]); end = m[2] === '' ? total - 1 : Math.min(Number(m[2]), total - 1); }
+    }
+    if (start === undefined || start > end || start >= total) {
+      res.writeHead(416, { 'Content-Range': `bytes */${total}` });
+      return res.end();
+    }
+    res.writeHead(206, { ...headers, 'Content-Range': `bytes ${start}-${end}/${total}`, 'Content-Length': end - start + 1 });
+    if (req.method === 'HEAD') return res.end();
+    return fs.createReadStream(file, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': total });
+  if (req.method === 'HEAD') return res.end();
+  fs.createReadStream(file).pipe(res);
+}
+
+module.exports = { saveUpload, registerFile, probeDuration, serve, sniff, ensureDir };

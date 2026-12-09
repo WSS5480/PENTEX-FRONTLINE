@@ -1,0 +1,19 @@
+{
+  "name": "pentex-frontline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pentex Frontline - frontline employee phone app (PWA) for Buddy's Home Furnishings",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "test": "node --test --test-concurrency=1 test/"
+  },
+  "dependencies": {
+    "pg": "^8.13.1",
+    "web-push": "^3.6.7"
+  }
+}

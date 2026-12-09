@@ -1,0 +1,162 @@
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const config = require('./config');
+const db = require('./db');
+const auth = require('./auth');
+const push = require('./push');
+const org = require('./org');
+const automations = require('./automations');
+const scheduler = require('./scheduler');
+const realtime = require('./realtime');
+const { Router, HttpError, json, send, readJson, clientIp } = require('./http');
+const { normalizePhone } = require('./util');
+const i18n = require('./i18n');
+
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const STATIC_TYPES = {
+  '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+};
+const SECURITY_HEADERS = {
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'same-origin',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'geolocation=(), microphone=(), camera=(self)',
+  'Content-Security-Policy': "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
+};
+
+function buildRouter() {
+  const router = new Router();
+  require('./routes/auth')(router);
+  require('./routes/feed')(router);
+  require('./routes/videos')(router);
+  require('./routes/chat')(router);
+  require('./routes/stories')(router);
+  require('./routes/store')(router);
+  require('./routes/reports')(router);
+  require('./routes/admin')(router);
+  require('./routes/misc')(router);
+  return router;
+}
+
+/** CSRF: state-changing cookie-authenticated requests must come from our own origin. */
+function sameOrigin(req) {
+  const host = req.headers['x-forwarded-host'] || req.headers.host;
+  const src = req.headers.origin || req.headers.referer;
+  if (!src || !host) return false;
+  try {
+    const u = new URL(src);
+    if (u.host === host) return true;
+    if (config.publicUrl && u.origin === new URL(config.publicUrl).origin) return true;
+  } catch {}
+  return false;
+}
+
+let i18nJs = null;
+function serveI18n(res) {
+  if (!i18nJs) i18nJs = 'window.I18N=' + JSON.stringify(i18n) + ';';
+  send(res, 200, i18nJs, { 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
+}
+
+async function serveStatic(req, res, pathname) {
+  let rel = pathname === '/' ? '/index.html' : pathname;
+  const file = path.normalize(path.join(PUBLIC_DIR, rel));
+  if (!file.startsWith(PUBLIC_DIR)) return false;
+  let stat;
+  try { stat = await fs.promises.stat(file); } catch { return false; }
+  if (!stat.isFile()) return false;
+  const ext = path.extname(file);
+  const headers = {
+    'Content-Type': STATIC_TYPES[ext] || 'application/octet-stream',
+    'Cache-Control': ext === '.html' || rel === '/sw.js' ? 'no-cache' : 'public, max-age=300',
+    ...SECURITY_HEADERS,
+  };
+  if (rel === '/sw.js') headers['Service-Worker-Allowed'] = '/';
+  res.writeHead(200, headers);
+  if (req.method === 'HEAD') return res.end(), true;
+  fs.createReadStream(file).pipe(res);
+  return true;
+}
+
+function createHandler(router) {
+  return async (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    const pathname = url.pathname;
+    try {
+      if (pathname === '/healthz') return json(res, 200, { ok: true, demo: config.demo });
+      if (pathname === '/i18n.js') return serveI18n(res);
+      if (pathname.startsWith('/api/') || pathname.startsWith('/media/')) {
+        const m = router.match(req.method, pathname);
+        if (!m) throw new HttpError(404, 'not_found');
+        if (m.methodMismatch) throw new HttpError(405, 'method_not_allowed');
+        const opts = m.route.opts;
+        const user = await auth.loadUser(req);
+        if (opts.auth !== false && !user) throw new HttpError(401, 'login_required');
+        if (opts.roles && (!user || !opts.roles.includes(user.role))) throw new HttpError(403, 'forbidden');
+        if (!['GET', 'HEAD'].includes(req.method) && opts.csrf !== false && !sameOrigin(req)) throw new HttpError(403, 'bad_origin');
+        let bodyCache;
+        const ctx = {
+          req, res, user, params: m.params, query: url.searchParams, ip: clientIp(req),
+          body: async () => (bodyCache !== undefined ? bodyCache : (bodyCache = await readJson(req))),
+        };
+        const out = await m.route.handler(ctx);
+        if (out !== undefined && !res.headersSent) json(res, 200, out, SECURITY_HEADERS);
+        return;
+      }
+      if (req.method !== 'GET' && req.method !== 'HEAD') throw new HttpError(405, 'method_not_allowed');
+      if (await serveStatic(req, res, pathname)) return;
+      // SPA fallback
+      await serveStatic(req, res, '/index.html');
+    } catch (e) {
+      if (e instanceof HttpError) return json(res, e.status, { error: e.message, ...(e.extra || {}) }, SECURITY_HEADERS);
+      console.error('[http] error', req.method, pathname, e);
+      return json(res, 500, { error: 'server_error' }, SECURITY_HEADERS);
+    }
+  };
+}
+
+/** Boot: schema, secrets, defaults, admin bootstrap, groups. */
+async function init() {
+  await db.migrate();
+  await auth.initSecret();
+  await push.initPush();
+  await automations.ensureDefaults();
+  if (!(await db.getSetting('consent_text'))) await db.setSetting('consent_text', i18n.en.consent_default);
+  if (config.adminPhone) {
+    const phone = normalizePhone(config.adminPhone);
+    if (phone) {
+      await db.query(
+        `INSERT INTO users(name, phone, role, is_approver) VALUES('Steve', $1, 'admin', false)
+         ON CONFLICT (phone) DO UPDATE SET role='admin', active=true`, [phone]);
+    }
+  }
+  await org.syncGroups();
+}
+
+async function start({ port = config.port, runScheduler = true } = {}) {
+  await init();
+  const router = buildRouter();
+  const server = http.createServer(createHandler(router));
+  server.keepAliveTimeout = 65000;
+  await new Promise((r) => server.listen(port, r));
+  if (runScheduler) scheduler.start();
+  console.log(`Pentex Frontline listening on :${server.address().port}${config.demo ? ' (DEMO mode: Twilio not configured, SMS go to the Dev Outbox)' : ''}`);
+  const stop = async () => {
+    scheduler.stop(); realtime.closeAll();
+    const closed = new Promise((r) => server.close(r));
+    if (server.closeAllConnections) server.closeAllConnections();
+    await closed;
+  };
+  return { server, stop, port: server.address().port };
+}
+
+if (require.main === module) {
+  start().catch((e) => { console.error(e); process.exit(1); });
+  const shutdown = () => { console.log('shutting down'); process.exit(0); };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+module.exports = { start, init, createHandler, buildRouter };

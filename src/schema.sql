@@ -1,0 +1,308 @@
+-- Pentex Frontline schema. Runs on every boot; every statement is idempotent.
+
+CREATE TABLE IF NOT EXISTS settings (
+  key text PRIMARY KEY,
+  value text NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS regions (
+  id serial PRIMARY KEY,
+  name text NOT NULL UNIQUE,
+  rm_user_id int,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS stores (
+  id serial PRIMARY KEY,
+  number int NOT NULL UNIQUE,
+  name text NOT NULL,
+  state text NOT NULL DEFAULT '',
+  region_id int REFERENCES regions(id) ON DELETE SET NULL,
+  manager_user_id int,
+  turnaround_since date,
+  active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+  id serial PRIMARY KEY,
+  name text NOT NULL,
+  phone text NOT NULL UNIQUE,
+  role text NOT NULL CHECK (role IN ('staff','manager','rm','exec','admin')),
+  store_id int REFERENCES stores(id) ON DELETE SET NULL,
+  region_id int REFERENCES regions(id) ON DELETE SET NULL,
+  is_approver boolean NOT NULL DEFAULT false,
+  active boolean NOT NULL DEFAULT true,
+  sms_opt_out boolean NOT NULL DEFAULT false,
+  consent_at timestamptz,
+  consent_ip text,
+  consent_text text,
+  consent_sms boolean,
+  consent_push boolean,
+  booking_link text,
+  lang text NOT NULL DEFAULT 'en',
+  last_login_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS users_store_idx ON users(store_id);
+CREATE INDEX IF NOT EXISTS users_region_idx ON users(region_id);
+
+CREATE TABLE IF NOT EXISTS groups (
+  id serial PRIMARY KEY,
+  key text NOT NULL UNIQUE,         -- all | managers | region:<id> | store:<id>
+  name text NOT NULL,
+  kind text NOT NULL,
+  region_id int REFERENCES regions(id) ON DELETE CASCADE,
+  store_id int REFERENCES stores(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS login_codes (
+  id serial PRIMARY KEY,
+  phone text NOT NULL,
+  code_hash text NOT NULL,
+  ip text,
+  attempts int NOT NULL DEFAULT 0,
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS login_codes_phone_idx ON login_codes(phone, created_at);
+CREATE INDEX IF NOT EXISTS login_codes_ip_idx ON login_codes(ip, created_at);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  id text PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  expires_at timestamptz NOT NULL,
+  user_agent text
+);
+
+CREATE TABLE IF NOT EXISTS media (
+  id serial PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('image','video')),
+  filename text NOT NULL,
+  mime text NOT NULL,
+  size bigint NOT NULL,
+  path text NOT NULL,
+  uploaded_by int REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS videos (
+  id serial PRIMARY KEY,
+  title text NOT NULL,
+  kind text NOT NULL DEFAULT 'monday' CHECK (kind IN ('monday','thursday','clip','other')),
+  week date NOT NULL,
+  media_id int NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  duration_sec numeric,
+  created_by int REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS videos_week_idx ON videos(week);
+
+CREATE TABLE IF NOT EXISTS video_views (
+  video_id int NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  opened_at timestamptz NOT NULL DEFAULT now(),
+  seconds_watched numeric NOT NULL DEFAULT 0,
+  max_position numeric NOT NULL DEFAULT 0,
+  pct numeric NOT NULL DEFAULT 0,
+  completed_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (video_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS huddle_plays (
+  video_id int NOT NULL REFERENCES videos(id) ON DELETE CASCADE,
+  store_id int NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  played_at timestamptz NOT NULL DEFAULT now(),
+  marked_by int REFERENCES users(id) ON DELETE SET NULL,
+  PRIMARY KEY (video_id, store_id)
+);
+
+CREATE TABLE IF NOT EXISTS posts (
+  id serial PRIMARY KEY,
+  type text NOT NULL,
+  title text NOT NULL DEFAULT '',
+  body text NOT NULL DEFAULT '',
+  link_url text,
+  image_media_id int REFERENCES media(id) ON DELETE SET NULL,
+  video_id int REFERENCES videos(id) ON DELETE SET NULL,
+  author_id int REFERENCES users(id) ON DELETE SET NULL,
+  audience jsonb NOT NULL DEFAULT '{}'::jsonb,
+  must_read boolean NOT NULL DEFAULT false,
+  private boolean NOT NULL DEFAULT false,
+  deliver_push boolean NOT NULL DEFAULT true,
+  deliver_sms boolean NOT NULL DEFAULT false,
+  sms_text text,
+  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','pending_approval','scheduled','sending','sent','rejected')),
+  send_at timestamptz,
+  sent_at timestamptz,
+  source text NOT NULL DEFAULT 'manual',
+  automation_key text,
+  approved_by int REFERENCES users(id) ON DELETE SET NULL,
+  approved_at timestamptz,
+  rejected_reason text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS posts_status_idx ON posts(status, send_at);
+
+CREATE TABLE IF NOT EXISTS post_recipients (
+  post_id int NOT NULL REFERENCES posts(id) ON DELETE CASCADE,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  delivered_at timestamptz NOT NULL DEFAULT now(),
+  via text NOT NULL DEFAULT 'app',
+  read_at timestamptz,
+  PRIMARY KEY (post_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS post_recipients_user_idx ON post_recipients(user_id, post_id);
+
+CREATE TABLE IF NOT EXISTS chats (
+  id serial PRIMARY KEY,
+  kind text NOT NULL CHECK (kind IN ('direct','group')),
+  name text NOT NULL DEFAULT '',
+  group_key text UNIQUE,
+  direct_key text UNIQUE,
+  created_by int REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS chat_members (
+  chat_id int NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_read_id int NOT NULL DEFAULT 0,
+  muted boolean NOT NULL DEFAULT false,
+  PRIMARY KEY (chat_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS chat_members_user_idx ON chat_members(user_id);
+
+CREATE TABLE IF NOT EXISTS messages (
+  id serial PRIMARY KEY,
+  chat_id int NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
+  user_id int REFERENCES users(id) ON DELETE SET NULL,
+  body text NOT NULL DEFAULT '',
+  image_media_id int REFERENCES media(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS messages_chat_idx ON messages(chat_id, id);
+
+CREATE TABLE IF NOT EXISTS stories (
+  id serial PRIMARY KEY,
+  submitted_by int REFERENCES users(id) ON DELETE SET NULL,
+  store_id int REFERENCES stores(id) ON DELETE SET NULL,
+  category text NOT NULL CHECK (category IN ('customer','team','own','quote')),
+  body text NOT NULL,
+  image_media_id int REFERENCES media(id) ON DELETE SET NULL,
+  used_at timestamptz,
+  used_by int REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS notifications (
+  id serial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title text NOT NULL,
+  body text NOT NULL DEFAULT '',
+  url text,
+  read_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications(user_id, id);
+
+CREATE TABLE IF NOT EXISTS tiers (
+  week date NOT NULL,
+  store_id int NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  tier text NOT NULL CHECK (tier IN ('top10','most_improved','middle','bottom10')),
+  focus_metric text,
+  red_metric text,
+  red_value numeric,
+  gap int,
+  pastdue_pct numeric,
+  streak int,
+  rank int,
+  source text NOT NULL DEFAULT 'csv',
+  imported_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (week, store_id)
+);
+
+CREATE TABLE IF NOT EXISTS automations (
+  key text PRIMARY KEY,
+  enabled boolean NOT NULL DEFAULT true,
+  mode text NOT NULL DEFAULT 'auto' CHECK (mode IN ('auto','approval')),
+  title_template text NOT NULL DEFAULT '',
+  template text NOT NULL DEFAULT '',
+  sms_template text NOT NULL DEFAULT '',
+  deliver_sms boolean NOT NULL DEFAULT true,
+  updated_by int REFERENCES users(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS job_runs (
+  job_key text NOT NULL,
+  period_key text NOT NULL,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz,
+  status text NOT NULL DEFAULT 'running',
+  detail text,
+  PRIMARY KEY (job_key, period_key)
+);
+
+CREATE TABLE IF NOT EXISTS commitments (
+  id serial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  store_id int REFERENCES stores(id) ON DELETE SET NULL,
+  week date NOT NULL,
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, week)
+);
+
+CREATE TABLE IF NOT EXISTS playbooks (
+  id serial PRIMARY KEY,
+  metric text NOT NULL UNIQUE,
+  title text NOT NULL,
+  body text NOT NULL DEFAULT '',
+  clip_video_id int REFERENCES videos(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS rm_notes (
+  id serial PRIMARY KEY,
+  store_id int NOT NULL REFERENCES stores(id) ON DELETE CASCADE,
+  week date NOT NULL,
+  author_id int REFERENCES users(id) ON DELETE SET NULL,
+  body text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (store_id, week, author_id)
+);
+
+CREATE TABLE IF NOT EXISTS push_subs (
+  id serial PRIMARY KEY,
+  user_id int NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint text NOT NULL UNIQUE,
+  p256dh text NOT NULL,
+  auth text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS sms_outbox (
+  id serial PRIMARY KEY,
+  user_id int REFERENCES users(id) ON DELETE SET NULL,
+  to_phone text NOT NULL,
+  body text NOT NULL,
+  status text NOT NULL,          -- demo | sent | failed | skipped
+  provider_id text,
+  error text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS audit_log (
+  id serial PRIMARY KEY,
+  user_id int REFERENCES users(id) ON DELETE SET NULL,
+  action text NOT NULL,
+  detail text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
