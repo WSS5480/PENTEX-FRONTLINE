@@ -10,6 +10,18 @@ const { randomId } = require('./util');
 
 function ensureDir() { fs.mkdirSync(config.mediaDir, { recursive: true }); }
 
+/** Boot: delete partial uploads (.up-*) older than an hour, left by a crash or restart mid-upload. */
+async function cleanTemp(maxAgeMs = 3600 * 1000) {
+  ensureDir();
+  let n = 0;
+  for (const f of await fs.promises.readdir(config.mediaDir)) {
+    if (!f.startsWith('.up-')) continue;
+    const p = path.join(config.mediaDir, f);
+    try { if (Date.now() - (await fs.promises.stat(p)).mtimeMs > maxAgeMs) { await fs.promises.unlink(p); n++; } } catch {}
+  }
+  return n;
+}
+
 function sniff(buf) {
   if (buf.length < 12) return null;
   if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return { kind: 'image', mime: 'image/jpeg', ext: 'jpg' };
@@ -37,20 +49,29 @@ async function saveUpload(req, user, want = 'any') {
   if (declared && declared > limit) throw new HttpError(413, 'too_large');
   const tmp = path.join(config.mediaDir, `.up-${randomId(12)}`);
   const out = fs.createWriteStream(tmp);
-  let size = 0; let head = Buffer.alloc(0); let aborted = null;
-  await new Promise((resolve, reject) => {
-    req.on('data', (c) => {
-      if (aborted) return;
-      size += c.length;
-      if (head.length < 16) head = Buffer.concat([head, c.slice(0, 16)]);
-      if (size > limit) { aborted = new HttpError(413, 'too_large'); req.unpipe(out); out.destroy(); resolve(); return; }
-      if (!out.write(c)) { req.pause(); out.once('drain', () => req.resume()); }
-    });
-    req.on('end', () => { if (!aborted) out.end(resolve); });
-    req.on('error', reject);
-    out.on('error', reject);
-  });
   const cleanup = () => fs.promises.unlink(tmp).catch(() => {});
+  let size = 0; let head = Buffer.alloc(0); let aborted = null;
+  try {
+    // Streamed to disk chunk by chunk with backpressure: memory stays flat for a 600 MB video.
+    await new Promise((resolve, reject) => {
+      req.on('data', (c) => {
+        if (aborted) return;
+        size += c.length;
+        if (head.length < 16) head = Buffer.concat([head, c.slice(0, 16)]);
+        if (size > limit) { aborted = new HttpError(413, 'too_large'); out.destroy(); resolve(); return; }
+        if (!out.write(c)) { req.pause(); out.once('drain', () => req.resume()); }
+      });
+      req.on('end', () => { if (!aborted) out.end(resolve); });
+      req.on('error', reject);
+      req.on('close', () => { if (!req.complete && !aborted) reject(new HttpError(400, 'upload_aborted')); });
+      out.on('error', reject);
+    });
+  } catch (e) {
+    // Phone lost signal mid-upload (or disk error): never leave a partial file on the disk.
+    out.destroy();
+    await cleanup();
+    throw e instanceof HttpError ? e : new HttpError(400, 'upload_aborted');
+  }
   if (aborted) { await cleanup(); throw aborted; }
   if (!size) { await cleanup(); throw new HttpError(400, 'empty_file'); }
   const t = sniff(head);
@@ -120,4 +141,4 @@ async function serve(req, res, media) {
   fs.createReadStream(file).pipe(res);
 }
 
-module.exports = { saveUpload, registerFile, probeDuration, serve, sniff, ensureDir };
+module.exports = { saveUpload, registerFile, probeDuration, serve, sniff, ensureDir, cleanTemp };

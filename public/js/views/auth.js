@@ -71,7 +71,7 @@ export function consent() {
     <p>${esc(t('consent.intro'))}</p>
     <div class="consent-text" tabindex="0">${esc(me.consentText)}</div>
     <form id="f" class="stack">
-      <label class="check"><input type="checkbox" id="c-sms" checked> <span>${esc(t('consent.sms'))}</span></label>
+      <label class="check"><input type="checkbox" id="c-sms" ${me.user.consent_sms === true ? 'checked' : ''}> <span>${esc(t('consent.sms'))}</span></label>
       <label class="check"><input type="checkbox" id="c-push" checked> <span>${esc(t('consent.push'))}</span></label>
       <button class="btn primary big" type="submit">${esc(t('consent.agree'))}</button>
       <button class="btn link" type="button" id="logout">${esc(t('logout'))}</button>

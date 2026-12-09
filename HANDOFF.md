@@ -107,14 +107,16 @@ https://YOUR-RENDER-URL/api/twilio/inbound
   non-GET (except Twilio webhook + bearer drafts API), static files, SPA fallback, `/sms-terms`, `/privacy`.
 - `src/http.js` tiny router · `src/auth.js` phone + code login, signed session cookie (`pf_sid`, HttpOnly,
   SameSite=Lax, Secure on https), rate limits (3/10 min + 6/hr per phone, 30/hr per IP, 5 attempts per code),
-  codes hashed (sha256 with secret), 10-min expiry · `src/perm.js` roles + store scope + bottom-10 rule.
+  codes hashed (sha256 with secret), 10-min expiry, max 10 wrong codes per phone per 24 h (admin saving the
+  person unlocks) · `src/perm.js` roles + store scope + bottom-10 rule.
 - `src/org.js` auto groups (All Company, Store Managers, each region, each store), group chats, audience resolution.
 - `src/delivery.js` sends a post: materializes `post_recipients`, Web Push, SMS fallback for anyone without push
   (or SMS to all when "also text"), `{first_name}` merged per recipient.
 - `src/automations.js` the 9 plan automations (+ Thursday call list, tier import). `src/scheduler.js` minute tick,
   America/Chicago, idempotent via `job_runs (job_key, period_key)` claimed with `INSERT ... ON CONFLICT DO NOTHING`.
   "No tier data yet" releases the claim so later ticks that day retry.
-- `src/media.js` uploads (raw body, type sniffed from magic bytes, 10 MB images / 600 MB video), Range streaming.
+- `src/media.js` uploads (raw body streamed to disk, type sniffed from magic bytes, 10 MB images / 600 MB video),
+  Range streaming. Aborted uploads delete their partial file; partial files older than 1 h are removed at boot.
 - `src/reports.js` view rate, huddles, must-read, commitments, SMS opt-in, bottom 10, call list.
 - `src/routes/*` API. `src/i18n.js` ALL strings (server + client; browser gets it at `/i18n.js`).
 - `public/` SPA: `js/app.js` (router, shell, SSE, badges), `js/core.js` (api, escaping, `dataTable` = desktop
@@ -189,6 +191,8 @@ Added during the build:
 - 2026-12-09 - (review) Approving a draft without picking a new time keeps the author's scheduled send time (was: sent immediately).
 - 2026-12-09 - (review) Run now uses the scheduler's own day key (was `manual:<date>`). Reason: Run now at 7 AM + the 8 AM scheduled run sent every bottom-10 alert twice.
 - 2026-12-09 - (review) Tier import retries until this week's file is in. Reason: plan has Domo writing the file Mon 6 AM but the import ran once at 5:30, so every Monday automation would silently wait all day.
+- 2026-12-09 - (review) Max 10 wrong login codes per phone per 24 h. Reason: per-code (5) and per-request limits still allowed ~720 guesses/day/phone; the per-IP limit trusts X-Forwarded-For, which a client can forge.
+- 2026-12-09 - (review) First-login SMS consent box is NOT pre-checked, unless the roster already has the person's written opt-in (`consent_sms=true`). Reason: carriers/TCPA practice do not accept a pre-checked box as opt-in. Counsel should still confirm wording (open item 2).
 - 2026-12-09 - Video completion = furthest position >= 90% of duration; seconds watched only counts real playback (seeks ignored, max 30 s per beacon). Duration from ffprobe, else learned from the player.
 
 ## 6. Change log
@@ -197,6 +201,7 @@ Added during the build:
 - 2026-12-09 - Review fix: DEMO mode only with `DEMO_MODE=1`; no-Twilio mode refuses codes except ADMIN_PHONE (server log); login codes redacted in outbox; Twilio webhook refuses unsigned requests; admin status shows "Texting not set up yet". Tests: `test/no_sms_mode.test.js`.
 - 2026-12-09 - Review fix: media IDOR via post image id; bottom-10 inference by staff (middle tier/rank hidden too); stale manager/RM pointers leaking private alerts; approval kept author's send time; bad `week`/`since`/`before` query values return 400 not 500. Tests: `test/review_security.test.js`.
 - 2026-12-09 - Review fix: Run now / scheduled double-send; tier import retry until this week lands; posts stuck in `sending` re-queued on boot; DST tests. Tests: `test/review_scheduler.test.js`.
+- 2026-12-09 - Review fix: per-phone daily wrong-code cap; aborted uploads no longer leave partial files (plus boot cleanup); SMS consent box not pre-checked. Tests: `test/review_upload.test.js`, auth test.
 - 2026-12-09 - QA fixes: app shell missing after phone login (login screen reused `#view`); chat composer hidden behind tab bar; `[hidden]` overridden by flex; progress beacon SQL type error; stale async views overwriting newer screens (each route now renders into a fresh container); personal-note texts kept `{first_name}`.
 
 ## 7. Open items

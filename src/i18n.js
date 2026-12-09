@@ -181,7 +181,7 @@ const en = {
       import_failed: 'Import failed.', bad_json: 'Bad request.', no_store: 'No store on your profile.', bad_store_number: 'Enter a store number.', name_required: 'Enter a name.',
       bad_subscription: 'Could not turn on notifications.', bad_api_key: 'Bad API key.', bad_store: 'Pick a store.', bad_id: 'Bad id.', too_many: 'Too many at once.', unknown_phone: 'That phone is not on the roster.', unknown_store: 'Unknown store number.', bad_signature: 'Bad signature.', bad_export_key: 'Bad export key.', method_not_allowed: 'Not allowed.', server_error: 'Server error. Please try again.',
       sms_not_configured: 'Texting not set up yet', too_many_failures: 'Too many wrong codes for this number. Try again tomorrow or ask your manager.',
-      bad_week: 'Pick a valid week.', bad_rm: 'Pick an active regional manager.',
+      bad_week: 'Pick a valid week.', bad_rm: 'Pick an active regional manager.', upload_aborted: 'Upload stopped. Check your signal and try again.',
     },
     legal_footer: { terms: 'SMS Terms', privacy: 'Privacy Policy' },
     login: {

@@ -67,6 +67,8 @@ module.exports = (r) => {
           [id, name, phone, role, storeId, regionId, !!b.is_approver, b.active !== false, booking]);
         if (!u) throw new HttpError(404, 'not_found');
         if (b.active === false) await db.query('DELETE FROM sessions WHERE user_id=$1', [id]);
+        // Saving a person unlocks their sign-in (clears wrong-code lockout).
+        await db.query('DELETE FROM login_codes WHERE phone=$1', [phone]);
       } else {
         u = await db.one(
           `INSERT INTO users(name,phone,role,store_id,region_id,is_approver,booking_link,consent_sms,consent_text) VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),$8,$9) RETURNING id`,

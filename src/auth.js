@@ -25,7 +25,15 @@ const LIMITS = {
   perPhonePerHour: 6,
   perIpPerHour: 30,
   maxAttempts: 5,
+  // Wrong codes per phone per 24 h, across all codes. Without this, 6 codes/hr x 5 tries = 720 guesses a day
+  // per phone (and the per-IP limit can be dodged with a forged X-Forwarded-For). Admin unlocks by saving the user.
+  maxFailuresPerDay: 10,
 };
+
+async function failuresToday(phone) {
+  const r = await db.one(`SELECT COALESCE(sum(attempts),0) AS n FROM login_codes WHERE phone=$1 AND created_at > now() - interval '24 hours'`, [phone]);
+  return Number(r.n);
+}
 
 function codeHash(phone, code) { return sha256(`${secret}|${phone}|${code}`); }
 
@@ -47,6 +55,7 @@ async function requestCode(rawPhone, ip) {
   if (lim.p10 >= LIMITS.perPhonePer10Min || lim.p60 >= LIMITS.perPhonePerHour || lim.i60 >= LIMITS.perIpPerHour) {
     throw new HttpError(429, 'rate_limited');
   }
+  if ((await failuresToday(phone)) >= LIMITS.maxFailuresPerDay) throw new HttpError(429, 'too_many_failures');
 
   const user = await db.one('SELECT id, active FROM users WHERE phone=$1', [phone]);
   // Texting not set up (no Twilio, no DEMO_MODE=1): never put a code on screen. Only ADMIN_PHONE can
@@ -83,6 +92,7 @@ async function verifyCode(rawPhone, code, userAgent) {
       WHERE phone=$1 AND used_at IS NULL AND expires_at > now()
       ORDER BY id DESC LIMIT 1`, [phone]);
   if (!row || row.code_hash === 'none') throw new HttpError(400, 'bad_code');
+  if ((await failuresToday(phone)) >= LIMITS.maxFailuresPerDay) throw new HttpError(429, 'too_many_failures');
   if (row.attempts >= LIMITS.maxAttempts) throw new HttpError(429, 'too_many_attempts');
   if (!safeEqual(row.code_hash, codeHash(phone, code))) {
     await db.query('UPDATE login_codes SET attempts = attempts + 1 WHERE id=$1', [row.id]);

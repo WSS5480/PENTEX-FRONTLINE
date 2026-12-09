@@ -142,6 +142,7 @@ async function init() {
   // re-delivery skip everyone who already got it.
   const stuck = await db.query(`UPDATE posts SET status='scheduled' WHERE status='sending'`);
   if (stuck.rowCount) console.warn(`[boot] re-queued ${stuck.rowCount} post(s) left in 'sending' by a restart`);
+  await require('./media').cleanTemp().catch((e) => console.error('[boot] temp cleanup failed', e.message));
 }
 
 async function start({ port = config.port, runScheduler = true } = {}) {

@@ -136,3 +136,25 @@ test('login codes are never stored in the SMS outbox (even in DEMO mode)', async
   assert.ok(!row.body.includes(r.data.demoCode), 'code redacted');
   assert.match(row.body, /\*{6}/);
 });
+
+test('wrong codes are capped per phone per day across codes; admin save unlocks', async () => {
+  const u = fx.users.mgr4;
+  let ipn = 0;
+  const fresh = async () => {
+    await h.db.query(`UPDATE login_codes SET created_at = created_at - interval '2 hours' WHERE phone=$1`, [u.phone]); // dodge the per-hour request limit, keep inside 24 h
+    return h.client().post('/api/auth/request', { phone: u.phone }, { 'X-Forwarded-For': '9.9.9.' + (++ipn) });
+  };
+  const c = h.client();
+  for (let round = 0; round < 2; round++) {
+    assert.equal((await fresh()).status, 200);
+    for (let i = 0; i < 5; i++) await c.post('/api/auth/verify', { phone: u.phone, code: '000000' });
+  }
+  const r = await fresh();
+  assert.equal(r.status, 429);
+  assert.equal(r.data.error, 'too_many_failures');
+  const admin = await h.login(fx.users.admin);
+  const s = await admin.put(`/api/admin/users/${u.id}`, { name: u.name, phone: u.phone, role: 'manager', store_id: fx.stores[3].id });
+  assert.equal(s.status, 200);
+  const again = await h.client().post('/api/auth/request', { phone: u.phone }, { 'X-Forwarded-For': '9.9.8.1' });
+  assert.equal(again.status, 200);
+});
