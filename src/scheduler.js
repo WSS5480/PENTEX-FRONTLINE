@@ -17,7 +17,7 @@ const JOBS = [
   { job: 'middle_nudge', keys: ['middle_nudge'], dow: 3, hour: 12, minute: 0, run: auto.runMiddleNudge },
   { job: 'midweek_pulse', keys: ['midweek_pulse', 'call_list'], dow: 3, hour: 12, minute: 0, run: auto.runMidweekPulse },
   { job: 'view_rate_report', keys: ['view_rate_report'], dow: 5, hour: 9, minute: 0, run: auto.runViewRateReport },
-  { job: 'friday_wins', keys: ['friday_wins'], dow: 5, hour: 15, minute: 0, run: auto.runFridayWins },
+  { job: 'friday_wins', keys: ['friday_wins'], dow: 5, hour: 12, minute: 0, run: auto.runFridayWins },
   { job: 'saturday_rally', keys: ['saturday_rally'], dow: 6, hour: 9, minute: 30, run: auto.runSaturdayRally },
 ];
 

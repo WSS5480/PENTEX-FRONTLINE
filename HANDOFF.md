@@ -196,6 +196,7 @@ Added during the build:
 - 2026-12-09 - (review) Phone tap targets: small buttons, chips, checkbox rows, dropdown summaries, link rows and toggles are at least 44 px (was 40). Steve's big-tap-target rule.
 - 2026-12-09 - (review) Blueprint database is internal-only (`ipAllowList: []`). Reason: employee phone numbers should not be reachable from the internet; the web service uses the internal connection string.
 - 2026-12-09 - Video completion = furthest position >= 90% of duration; seconds watched only counts real playback (seeks ignored, max 30 s per beacon). Duration from ffprobe, else learned from the player.
+- 2026-12-09 - (manager) Friday Wins is drafted Fri 12:00 with send time 15:00 Chicago; it waits for Tom's approval and approval keeps the 3 PM send time. Reason: the plan says Friday Wins goes out at 3 PM and Tom approves it; drafting at 3 PM meant it could never go out on time (reviewer finding).
 
 ## 6. Change log
 
@@ -207,6 +208,7 @@ Added during the build:
 - 2026-12-09 - Review fix: junk JSON / non-numeric ids return 400 (Postgres 22xxx mapped centrally) instead of 500; file streams can't crash the process; unhandled rejections are logged not fatal; max 5 SSE streams per person; deactivating a person closes their live streams.
 - 2026-12-09 - Review fix (UI/deploy): 44 px tap targets; non-approver exec on Approvals gets the no-access page (was an error page); text links fall back to `RENDER_EXTERNAL_URL` (were `http://localhost:3000` without PUBLIC_URL); DB internal-only. Review screenshots go to `review-screenshots/` (gitignored).
 - 2026-12-09 - QA fixes: app shell missing after phone login (login screen reused `#view`); chat composer hidden behind tab bar; `[hidden]` overridden by flex; progress beacon SQL type error; stale async views overwriting newer screens (each route now renders into a fresh container); personal-note texts kept `{first_name}`.
+- 2026-12-09 - Manager verified the review branch (92/92 tests rerun independently; reviewer followed protocol: own branch, no master commits, no push) and merged it. Friday Wins now drafts at noon for a 3 PM send (`test/friday_wins.test.js`).
 
 ## 7. Open items
 
@@ -218,6 +220,11 @@ Added during the build:
 6. Spanish strings (`es`) - structure is ready in `src/i18n.js`.
 7. Videos live on the Render disk (single instance). Moving to S3-compatible storage is an option later (SPEC).
 8. Monday 7 AM manager email is Domo's job (plan), not this app.
+9. (review, not fixed) Monday jobs need tier rows dated this Monday. Check the first real Domo file's week column; if Domo labels rows with last week's date, map it on import.
+10. (review, not fixed) Per-IP rate limit trusts the first X-Forwarded-For value; confirm Render's proxy header format after deploy. Per-phone daily cap covers brute force meanwhile.
+11. (review, not fixed) A company-wide post is delivered inside the request, one person at a time; move delivery to a background queue before all 62 stores are live on Twilio.
+12. (review, not fixed) A job interrupted by a crash stays marked running for that day (no double send); use Run now to finish it.
+13. (review, nit) Midweek pulse lacks 'how many 15+ day accounts to work' - needs that count in the tier file.
 
 ## 8. Steve's to-do to go live (numbered)
 

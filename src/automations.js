@@ -7,7 +7,8 @@ const reports = require('./reports');
 const tiers = require('./tiers');
 const strings = require('./i18n').en;
 const { merge, firstName } = require('./util');
-const { weekStart, addDays } = require('./time');
+const { weekStart, addDays, chicagoParts, chicagoToUtc } = require('./time');
+const chicagoTime = (now, h, m) => chicagoToUtc(chicagoParts(now || new Date()).date, h, m);
 
 const AUTO_KEYS = Object.keys(strings.auto);
 // Defaults: Friday Wins and personal notes need Tom's approval; personal notes are forced.
@@ -44,16 +45,18 @@ function inPilot(pilot, row) { return !pilot || Number(row.region_id) === pilot;
  * Create one automation message. Merges every var except {first_name} (merged per recipient at delivery).
  * mode auto -> delivered now; approval -> lands in Tom's approval queue.
  */
-async function makePost(auto, { type, audience, vars, private: priv = false, authorId = null, mustRead = false, linkPath = '' }) {
+async function makePost(auto, { type, audience, vars, private: priv = false, authorId = null, mustRead = false, linkPath = '', sendAt = null }) {
   const v = { ...vars, first_name: '{first_name}' };
   const needsApproval = auto.mode === 'approval' || FORCED_APPROVAL.has(auto.key);
   const post = await db.one(
     `INSERT INTO posts(type,title,body,audience,private,must_read,deliver_push,deliver_sms,sms_text,status,send_at,source,automation_key,author_id,link_url)
-     VALUES($1,$2,$3,$4,$5,$6,true,$7,$8,$9,now(),'automation',$10,$11,$12) RETURNING id`,
+     VALUES($1,$2,$3,$4,$5,$6,true,$7,$8,$9,COALESCE($13::timestamptz, now()),'automation',$10,$11,$12) RETURNING id`,
     [type, merge(auto.title_template, v), merge(auto.template, v), JSON.stringify(audience), priv, mustRead,
       auto.deliver_sms, auto.sms_template ? merge(auto.sms_template, v) : null,
-      needsApproval ? 'pending_approval' : 'scheduled', auto.key, authorId, linkPath ? delivery.appUrl(linkPath) : null]);
+      needsApproval ? 'pending_approval' : 'scheduled', auto.key, authorId, linkPath ? delivery.appUrl(linkPath) : null, sendAt]);
   if (needsApproval) { require('./approvals').notifyApproversSoon(); return { id: post.id, draft: true }; }
+  // A future send time is picked up by the scheduled-post sender; otherwise deliver now.
+  if (sendAt && new Date(sendAt) > new Date()) return { id: post.id, draft: false, scheduled: true };
   await delivery.deliverPost(post.id);
   return { id: post.id, draft: false };
 }
@@ -246,6 +249,8 @@ async function runFridayWins(now) {
   const tom = (await approverIds())[0] || null;
   await makePost(auto, {
     type: 'friday_wins', authorId: tom, audience: pilot ? { regions: [pilot] } : { all: true }, linkPath: '/leaderboard',
+    // Drafted at noon so Tom can approve before the plan's 3 PM send; approval keeps this send time.
+    sendAt: chicagoTime(now, 15, 0),
     vars: { top10: fmt(rows.filter((r) => r.tier === 'top10')), most_improved: fmt(rows.filter((r) => r.tier === 'most_improved')), link: delivery.appUrl('/leaderboard') },
   });
   return { posts: 1 };
