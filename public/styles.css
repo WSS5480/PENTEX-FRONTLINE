@@ -30,7 +30,7 @@ main#view { padding-bottom: calc(76px + var(--safe-b)); outline: none; max-width
 .pad { padding: 0 1rem 1rem; }
 .pad-x { padding: 0 1rem; }
 .view-head { position: sticky; top: 0; z-index: 10; background: var(--card); border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: .5rem; padding: .6rem 1rem; min-height: 56px; flex-wrap: wrap; }
-.demo-banner ~ .app .view-head { top: 30px; }
+.demo-banner ~ .app .view-head { top: var(--banner-h, 30px); }
 .view-head h1 { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .view-head .head-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
 .back { background: none; border: 0; color: var(--blue); font-size: 1rem; font-weight: 600; padding: .5rem .5rem .5rem 0; min-height: var(--tap); cursor: pointer; }
@@ -195,8 +195,8 @@ a.tile:hover { border-color: var(--red); }
 .avatar { display: inline-grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #e5e8ec; font-weight: 800; flex: none; font-size: .95rem; }
 .avatar.group { background: #fde7e8; }
 .person { display: flex; width: 100%; text-align: left; align-items: center; gap: .7rem; font: inherit; cursor: pointer; }
-.chat-view { display: flex; flex-direction: column; height: calc(100vh - 60px - var(--safe-b)); height: calc(100dvh - 60px - var(--safe-b)); }
-.chat-view .msgs { flex: 1 1 auto; overflow-y: auto; overflow-x: hidden; padding: .5rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
+.chat-view { display: flex; flex-direction: column; min-height: calc(100vh - 60px - var(--banner-h, 0px)); min-height: calc(100dvh - 60px - var(--safe-b) - var(--banner-h, 0px)); }
+.chat-view .msgs { flex: 1 1 auto; padding: .5rem 1rem; display: flex; flex-direction: column; gap: .5rem; }
 .msg { max-width: 82%; align-self: flex-start; }
 .msg.mine { align-self: flex-end; text-align: right; }
 .msg .who { font-size: .78rem; font-weight: 700; color: var(--muted); }
@@ -205,9 +205,10 @@ a.tile:hover { border-color: var(--red); }
 .msg.mine .bubble a { color: #fff; }
 .msg img { border-radius: 12px; max-height: 260px; display: block; margin-left: auto; }
 .msg .when { font-size: .7rem; color: var(--muted); }
-.composer { display: flex; gap: .4rem; align-items: flex-end; padding: .5rem .75rem; background: var(--card); border-top: 1px solid var(--line); }
+.composer { position: sticky; bottom: calc(60px + var(--safe-b)); z-index: 5; display: flex; gap: .4rem; align-items: flex-end; padding: .5rem .75rem; background: var(--card); border-top: 1px solid var(--line); }
+.view-root:has(.chat-view) { margin-bottom: -76px; }
 .composer textarea { min-height: var(--tap); max-height: 140px; }
-@media (min-width: 900px) { .chat-view { height: 100vh; } .demo-banner ~ .app .chat-view { height: calc(100vh - 30px); } }
+@media (min-width: 900px) { .composer { bottom: 0; } .view-root:has(.chat-view) { margin-bottom: -2rem; } .chat-view { min-height: calc(100vh - var(--banner-h, 0px)); } }
 
 /* ---------- menus ---------- */
 .menu { display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; margin: .8rem 0; }
@@ -239,3 +240,4 @@ body.legal { background: #fff; }
 .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast.bad { background: var(--bad); }
 @media (min-width: 900px) { .toast { bottom: 2rem; } }
+.note-form .btn { flex: none; white-space: nowrap; }

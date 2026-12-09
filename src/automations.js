@@ -272,7 +272,7 @@ async function runPersonalNotes(now) {
     const a = { ...auto, title_template: auto.title_template.replace(/\{first_name\}/g, fn), template: auto.template.replace(/\{first_name\}/g, fn), sms_template: auto.sms_template.replace(/\{first_name\}/g, fn) };
     await makePost(a, {
       type: 'note_to_manager', private: true, authorId: tom, audience: { users: [c.manager_user_id] },
-      vars: { store: storeName(r), tier_label: strings.tier[r.tier].toLowerCase(), rank: r.rank ?? '-', gap: r.gap ?? '', streak: r.streak ?? 0, pastdue_pct: r.pastdue_pct ?? '', link: delivery.appUrl('/') },
+      vars: { store: storeName(r), tier_label: strings.tier[r.tier].toLowerCase(), rank: r.rank ?? '-', gap: r.gap ?? '', streak: r.streak ?? 0, pastdue_pct: r.pastdue_pct ?? '' }, // {link} = this post (merged at delivery)
     });
     n++;
   }

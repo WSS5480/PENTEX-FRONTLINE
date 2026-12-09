@@ -5,7 +5,7 @@ import { enablePush } from './me.js';
 function frame(inner) {
   document.body.innerHTML = `
     ${state.config && state.config.demo ? `<div class="demo-banner" role="note">${esc(t('demo_banner'))}</div>` : ''}
-    <main class="auth" id="view">
+    <main class="auth" id="auth-view">
       <div class="auth-card">
         <div class="brand big"><span class="logo">B</span><div><strong>${esc(t('app_name'))}</strong><br><small>${esc(t('company'))}</small></div></div>
         ${inner}
@@ -55,12 +55,12 @@ export function login() {
     e.preventDefault(); err.textContent = '';
     try {
       await api('/api/auth/verify', { method: 'POST', body: { phone, code: $('#code').value } });
-      location.hash = '#/'; rerender();
+      document.body.innerHTML = ''; location.hash = '#/'; rerender();
     } catch (ex) { err.textContent = errText(ex); }
   });
   $('#change').addEventListener('click', () => { $('#f-code').hidden = true; $('#f-phone').hidden = false; });
   $$('[data-demo]').forEach((b) => b.addEventListener('click', async () => {
-    try { await api('/api/auth/demo', { method: 'POST', body: { user_id: Number(b.dataset.demo) } }); location.hash = '#/'; rerender(); } catch (ex) { err.textContent = errText(ex); }
+    try { await api('/api/auth/demo', { method: 'POST', body: { user_id: Number(b.dataset.demo) } }); document.body.innerHTML = ''; location.hash = '#/'; rerender(); } catch (ex) { err.textContent = errText(ex); }
   }));
 }
 
@@ -82,7 +82,7 @@ export function consent() {
     try {
       await api('/api/me/consent', { method: 'POST', body: { sms, push: pushOk } });
       if (pushOk) { try { await enablePush(true); } catch {} }
-      state.me = null; location.hash = '#/'; rerender();
+      state.me = null; document.body.innerHTML = ''; location.hash = '#/'; rerender();
     } catch (ex) { toast(errText(ex), 'bad'); }
   });
   $('#logout').addEventListener('click', async () => { await api('/api/auth/logout', { method: 'POST' }); location.hash = '#/login'; });

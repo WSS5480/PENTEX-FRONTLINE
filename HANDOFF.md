@@ -1,0 +1,198 @@
+# HANDOFF - Pentex Frontline
+
+Read this first. It is the start-here file for the next AI session (or developer). **Update it in the same
+commit as every change** (change log, decisions, open items).
+
+## 1. Start here: how Steve works (his standing rules)
+
+- Steve Smith owns Pentex, LLC dba Buddy's Home Furnishings (62 stores, 4 states). He talks terse and informal,
+  often by voice dictation. Answer short and practical, with the reasoning included.
+- **End every reply with the links** (live app, Render dashboard, repo) once they exist.
+- **To-do lists for Steve: numbered items** (so he can reply by number), each with step-by-step instructions
+  and a clickable link to the exact page (Render, Twilio, Domo).
+- **Render env vars: always give the exact variable name** (e.g. `TWILIO_AUTH_TOKEN`), never a description.
+  Spaces and dashes don't work in Render keys.
+- **Values to copy go in their own copy box** (code block), one value per box, no stray spaces.
+- UI rules (every app he builds):
+  - **No sideways-scrolling tables.** Phones get wrapped cards / dropdown pickers.
+  - Desktop tables: **headers align with their column data** (numbers right, text left).
+  - **Every summary number / tile drills down** to the detail behind it, with a **Back** button.
+  - All user-facing strings live in one i18n object (`src/i18n.js`), English now, Spanish later.
+- **HANDOFF.md is updated in the same commit as every change.**
+- **Session rule:** the session holder is the manager. The manager hires the coder(s) and reviewers (sub-agents)
+  and swaps them out itself so a session lasts longer. Reviewers report; they don't push. If a reviewer changes
+  code, the manager verifies before it ships and tells Steve if a reviewer broke that protocol.
+- **All agents (managers, coders, reviewers) run on Opus 5.5.**
+- When Steve interjects mid-work, keep working unless he says "stop".
+- Don't put a Bash `rm -rf` on wildcards in this sandbox; use `find ... -delete` for screenshots.
+
+## 2. What this app is
+
+The phone app (installable PWA) that delivers the **2027 Weekly Store Communication Plan**
+(`docs/communication-plan.md`) to every employee. Contract: `SPEC.md` (follow it exactly).
+Pentex Huddle (Domo pro-code app) stays the Domo side; Frontline is delivery + tracking.
+
+Links (fill in when deployed):
+- Live app: _not deployed yet_ (planned Render service `pentex-frontline`)
+- Render dashboard: https://dashboard.render.com
+- Repo: _no remote yet_ (local git only)
+- Public pages for Twilio A2P review: `/sms-terms`, `/privacy`
+
+## 3. Build / run / seed / test / deploy
+
+```bash
+npm install
+export DATABASE_URL=postgres://postgres@localhost:5432/frontline
+npm run seed:demo        # wipes + loads fake org; refuses if Twilio is configured unless FORCE_SEED=1
+npm start                # PORT default 3000
+TEST_DATABASE_URL=postgres://postgres@localhost:5432/frontline_test npm test   # node:test, 63 tests
+BASE=http://localhost:3000 node scripts/screenshots.js                          # Playwright visual QA
+```
+
+Sandbox Postgres used during the build (not part of the app): `initdb` under `/tmp/pg/data`, port 5433,
+databases `frontline` and `frontline_test`.
+
+DEMO mode = Twilio not fully configured (`TWILIO_ACCOUNT_SID` + `TWILIO_AUTH_TOKEN` + from number or
+messaging service). In DEMO: login code shown on screen, yellow DEMO banner, every SMS goes to
+Admin > Dev outbox (`sms_outbox` table, status `demo`). Demo role shortcuts on the login page appear only in DEMO
+mode **and** on a database loaded by `npm run seed:demo` (setting `demo_seeded=true`).
+
+Deploy: Render Blueprint `render.yaml` (web service Node starter, 10 GB disk at `/var/data`, Postgres
+`basic-256mb`). Schema is created on boot (`src/schema.sql`, all `IF NOT EXISTS`).
+
+### Environment variables (exact names)
+
+| Name | Secret | Notes |
+|---|---|---|
+| `DATABASE_URL` | yes | From the Render database (Blueprint wires it). Only required var. |
+| `SESSION_SECRET` | yes | Blueprint generates it. If missing, one is generated and stored in the DB. |
+| `PUBLIC_URL` | no | e.g. the onrender.com URL. Used in text links and Twilio signature checks. |
+| `MEDIA_DIR` | no | `/var/data/media` on Render (persistent disk). |
+| `TZ` | no | `America/Chicago` |
+| `TWILIO_ACCOUNT_SID` | yes | Twilio console. |
+| `TWILIO_AUTH_TOKEN` | yes | Also turns on inbound webhook signature validation. |
+| `TWILIO_FROM_NUMBER` | no | **+18483214675** (confirmed by Steve 2026-12-09; set in render.yaml). |
+| `TWILIO_MESSAGING_SERVICE_SID` | yes | Optional; used instead of the from number if set. |
+| `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` | yes (private) | Web Push keys. If missing, keys are generated, stored in the DB and logged at boot. Copy them into env for production. |
+| `VAPID_SUBJECT` | no | e.g. `mailto:someone@buddys...` |
+| `API_KEY` | yes | Bearer key for `POST /api/drafts` (Claude scheduled task drops personal-note drafts). |
+| `EXPORT_KEY` | yes | Key for `GET /api/export/{views,reads,commitments,huddles}.csv?key=` (Domo pulls). |
+| `ADMIN_PHONE` | no | Steve's mobile; on boot this phone is made an admin (bootstrap for a real DB). |
+| `DOMO_CLIENT_ID` / `DOMO_CLIENT_SECRET` | yes | Domo API client credentials (scope `data`). |
+| `DOMO_ROSTER_DATASET_ID` | no | Dataset "District to Store Mapping Vs 3". |
+| `DOMO_TIER_DATASET_ID` | no | Weekly tier dataset. |
+
+Twilio from number (copy):
+
+```
++18483214675
+```
+
+Twilio inbound webhook URL (Messaging > "A message comes in", HTTP POST):
+
+```
+https://YOUR-RENDER-URL/api/twilio/inbound
+```
+
+## 4. Architecture
+
+- Node 22, no framework. Deps: `pg`, `web-push`. No front-end build step.
+- `src/server.js` - HTTP server, security headers (CSP `script-src 'self'`), CSRF same-origin check on every
+  non-GET (except Twilio webhook + bearer drafts API), static files, SPA fallback, `/sms-terms`, `/privacy`.
+- `src/http.js` tiny router · `src/auth.js` phone + code login, signed session cookie (`pf_sid`, HttpOnly,
+  SameSite=Lax, Secure on https), rate limits (3/10 min + 6/hr per phone, 30/hr per IP, 5 attempts per code),
+  codes hashed (sha256 with secret), 10-min expiry · `src/perm.js` roles + store scope + bottom-10 rule.
+- `src/org.js` auto groups (All Company, Store Managers, each region, each store), group chats, audience resolution.
+- `src/delivery.js` sends a post: materializes `post_recipients`, Web Push, SMS fallback for anyone without push
+  (or SMS to all when "also text"), `{first_name}` merged per recipient.
+- `src/automations.js` the 9 plan automations (+ Thursday call list, tier import). `src/scheduler.js` minute tick,
+  America/Chicago, idempotent via `job_runs (job_key, period_key)` claimed with `INSERT ... ON CONFLICT DO NOTHING`.
+  "No tier data yet" releases the claim so later ticks that day retry.
+- `src/media.js` uploads (raw body, type sniffed from magic bytes, 10 MB images / 600 MB video), Range streaming.
+- `src/reports.js` view rate, huddles, must-read, commitments, SMS opt-in, bottom 10, call list.
+- `src/routes/*` API. `src/i18n.js` ALL strings (server + client; browser gets it at `/i18n.js`).
+- `public/` SPA: `js/app.js` (router, shell, SSE, badges), `js/core.js` (api, escaping, `dataTable` = desktop
+  table + phone cards), `js/views/*`. `sw.js` push + offline shell. Every view renders into a fresh container.
+- `scripts/seed-demo.js` fake org (62 stores TX/PA/WA/NM, 6 regions incl. San Antonio, ~5 staff/store, Tom,
+  Patrick, Randi, Tommy Jr., Steve). Generates test MP4s with ffmpeg.
+- `scripts/screenshots.js` Playwright QA at 390px + 1280px for every role.
+
+### Scheduler (America/Chicago)
+
+| Job | When | Automation key(s) | Default mode |
+|---|---|---|---|
+| tier_import | Mon 5:30 | tier_import | - (Domo dataset, else saved CSV URL) |
+| personal_notes | Mon 6:00 | personal_notes | always approval |
+| bottom10_alert | Mon 8:00 | bottom10_alert | auto, private |
+| day7_recheck | Mon 8:15 | day7_progress / day7_visit | auto |
+| week3_escalation | Mon 8:30 | week3_escalation | auto, to Tom, sets 90-day plan |
+| middle_nudge | Wed 12:00 | middle_nudge | auto |
+| midweek_pulse | Wed 12:00 | midweek_pulse + call_list | auto |
+| view_rate_report | Fri 9:00 | view_rate_report | auto, Tom + RMs |
+| friday_wins | Fri 15:00 | friday_wins | approval |
+| saturday_rally | Sat 9:30 | saturday_rally | auto |
+
+A job runs if today is its day and the time has passed (catch-up after a restart the same day).
+Admin > Automations: on/off, mode, templates, Run now (force re-run asks first), pilot region.
+
+### Privacy rules enforced on the server
+- Bottom-10 status is visible only to that store's manager, its RM, and exec/admin. Staff never get the
+  `bottom10` label, rank or red metric, even for their own store. Public leaderboard = top 10 + most improved.
+- Bottom-10 alerts, call lists, escalations, personal notes are `private` posts to named users only.
+- Domo `reads` export excludes private posts.
+- Admin chat audit is read-only and every audit read is logged.
+
+## 5. Decisions log (date - decision - reason)
+
+From SPEC.md:
+- 2026-12-09 - Render web app (installable PWA), not Domo - staff have no Domo seats; push works on installed PWAs; resellable via My Apps.
+- 2026-12-09 - No time clock / no scheduling in v1 (Steve).
+- 2026-12-09 - v1 scope = only what the communication plan needs.
+- 2026-12-09 - Login = phone + text code (Twilio); SMS is also a delivery channel.
+- 2026-12-09 - Name: Pentex Frontline.
+- 2026-12-09 - Stack: Node, minimal deps, pg, vanilla JS, no build step; videos on Render disk (`MEDIA_DIR`).
+- 2026-12-09 - Bottom-10 stores never named publicly; leaderboards show top 10, most improved, viewer's own store.
+
+Added during the build:
+- 2026-12-09 - **Twilio number +18483214675 confirmed by Steve** (manager relayed). Put in render.yaml as a plain value (not a secret).
+- 2026-12-09 - Public `/sms-terms` and `/privacy` pages (no login), linked from the login and consent screens - required for Twilio A2P campaign review. Contact line is editable in Admin > Settings.
+- 2026-12-09 - Login codes are generated and hashed by the app and sent with Twilio Messaging (not Twilio Verify) - one provider, one bill; rate limits + 10-min expiry + 5 attempts in-app.
+- 2026-12-09 - SMS only goes to people with text consent (`consent_sms`) and not opted out. Roster CSV column `sms_opt_in=yes` records the RM-collected written opt-in, so people who never opened the app can still get the Monday text. Login codes are transactional and always sent.
+- 2026-12-09 - SMS fallback: a push post is texted to anyone with no push subscription. Chat never texts (push only) to avoid noise.
+- 2026-12-09 - Staff of a bottom-10 store see their own gap / past due / streak but not the "Bottom 10" label, rank or red metric (manager + RM + execs do). Reason: plan says never name them publicly; the support is private to manager + RM.
+- 2026-12-09 - Personal notes are always drafts (forced approval) even if someone switches the mode - plan says nothing sends without Tom.
+- 2026-12-09 - Week-3 escalation alerts once and sets `turnaround_since`; no repeat alert while the 90-day plan runs.
+- 2026-12-09 - "Moved" for Day-7: tier left bottom 10, or red_value improved (lower is better for past due, charge-offs, idle inventory; higher for new agreements), else rank improved.
+- 2026-12-09 - Approver = exec with `is_approver` (Tom). Admin can also approve. Other execs cannot.
+- 2026-12-09 - Pilot region setting (Phase 5 of the plan: San Antonio pilot) limits every automation to one region.
+- 2026-12-09 - Tier week = the Monday (Chicago) of the week the file is for. Monday alerts need this week's file; Wed/Fri jobs use the latest file.
+- 2026-12-09 - Domo roster pull maps stores/districts only (that dataset is a store mapping); people come from the CSV import or manual add.
+- 2026-12-09 - Demo login shortcuts require DEMO mode + a demo-seeded DB, so a real deploy that forgot Twilio vars doesn't expose one-click logins. (Codes are still shown on screen in DEMO mode per SPEC - see open item 1.)
+- 2026-12-09 - Domo `reads.csv` export excludes private posts (bottom-10 privacy).
+- 2026-12-09 - QA screenshots (`screenshots/*.png`, ~36 MB) are regenerated by `scripts/screenshots.js` and not committed (gitignored) to keep the repo small.
+- 2026-12-09 - Video completion = furthest position >= 90% of duration; seconds watched only counts real playback (seeks ignored, max 30 s per beacon). Duration from ffprobe, else learned from the player.
+
+## 6. Change log
+
+- 2026-12-09 - v1 built: all 15 SPEC features, public SMS terms/privacy pages, demo seed, render.yaml, 63 tests, Playwright QA screenshots (`screenshots/`).
+- 2026-12-09 - QA fixes: app shell missing after phone login (login screen reused `#view`); chat composer hidden behind tab bar; `[hidden]` overridden by flex; progress beacon SQL type error; stale async views overwriting newer screens (each route now renders into a fresh container); personal-note texts kept `{first_name}`.
+
+## 7. Open items
+
+1. **Security before real data:** set the Twilio vars (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`) before loading the real roster. Without them the app is in DEMO mode and shows the login code on screen to anyone who types a roster phone number.
+2. Consent wording + SMS terms wording must be confirmed by counsel (Admin > Settings). Add a real contact (email/address) for the public pages (Admin > Settings > Contact).
+3. Domo dataset column names are matched loosely (store / store number, district / region, tier, gap to top 10 ...). Confirm against the real datasets on first pull.
+4. Twilio A2P 10DLC brand + campaign registration (uses `/sms-terms` and `/privacy`).
+5. Tuesday call-summary brief for Tom (plan Phase 4) is a Claude scheduled task, not in SPEC v1. RM notes are in the app and could feed it via a future export.
+6. Spanish strings (`es`) - structure is ready in `src/i18n.js`.
+7. Videos live on the Render disk (single instance). Moving to S3-compatible storage is an option later (SPEC).
+8. Monday 7 AM manager email is Domo's job (plan), not this app.
+
+## 8. Steve's to-do to go live (numbered)
+
+1. Create the services: Render > New > Blueprint > pick this repo (after a GitHub remote exists): https://dashboard.render.com/select-repo?type=blueprint
+2. When Render asks for values, enter these exact keys: `PUBLIC_URL`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `API_KEY`, `EXPORT_KEY`, `ADMIN_PHONE`, `VAPID_SUBJECT` (and the Domo keys when ready). Leave `VAPID_PUBLIC_KEY` / `VAPID_PRIVATE_KEY` blank on first deploy, copy the generated ones from the first boot log into env, redeploy.
+3. Twilio console > Phone Numbers > +18483214675 > Messaging > "A message comes in": `https://YOUR-RENDER-URL/api/twilio/inbound` (POST): https://console.twilio.com/us1/develop/phone-numbers/manage/incoming
+4. Sign in with your phone (`ADMIN_PHONE`), Admin > Roster import > upload the people CSV.
+5. Admin > Tiers: upload this week's tier CSV (or set the Domo/CSV URL).
+6. Admin > Automations: set Pilot region = San Antonio for the 2-week pilot.

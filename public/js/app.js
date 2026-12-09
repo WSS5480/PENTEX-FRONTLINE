@@ -123,6 +123,9 @@ function shell() {
         ${tabs.map((x) => `<a href="${x.href}" data-nav="${x.key}" data-href="${x.href}"><span class="ti" aria-hidden="true">${x.icon}</span><span class="tl">${esc(x.label)}</span><span class="nb" data-badge-for="${x.href}"></span></a>`).join('')}
       </nav>
     </div>`;
+  const banner = $('.demo-banner');
+  const setBanner = () => document.documentElement.style.setProperty('--banner-h', (banner ? banner.offsetHeight : 0) + 'px');
+  setBanner(); window.addEventListener('resize', setBanner);
 }
 
 function setActiveNav(nav, hash) {
@@ -162,7 +165,7 @@ async function route() {
     try { state.me = await api('/api/me'); } catch { location.hash = '#/login'; return; }
   }
   if (!state.me.user.consent_at) return authV.consent();
-  if (!$('#view')) { shell(); startStream(); refreshBadges(); }
+  if (!$('.app')) { shell(); startStream(); refreshBadges(); }
   const path = hash.split('?')[0];
   let match = null;
   for (const r of ROUTES) { const m = r.re.exec(path); if (m) { match = { r, params: Object.fromEntries(r.keys.map((k, i) => [k, decodeURIComponent(m[i + 1])])) }; break; } }

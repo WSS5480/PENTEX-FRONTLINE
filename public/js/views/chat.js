@@ -59,7 +59,8 @@ export async function thread(el, { id }) {
   const box = $('#msgs', el);
   const r = await api(`/api/chats/${id}/messages`);
   box.innerHTML = r.messages.map(msgHtml).join('') || `<p class="empty">${esc(t('chat.say_hi'))}</p>`;
-  box.scrollTop = box.scrollHeight;
+  const toBottom = () => window.scrollTo(0, document.documentElement.scrollHeight);
+  toBottom();
   const markRead = (lastId) => { if (!audit && lastId) api(`/api/chats/${id}/read`, { method: 'POST', body: { last_id: lastId } }).then(refreshBadges).catch(() => {}); };
   if (r.messages.length) markRead(r.messages[r.messages.length - 1].id);
   const onMsg = (e) => {
@@ -67,7 +68,7 @@ export async function thread(el, { id }) {
     if (Number(m.chat_id) !== Number(id) || $(`[data-id="${m.id}"]`, box)) return;
     const empty = $('.empty', box); if (empty) empty.remove();
     box.insertAdjacentHTML('beforeend', msgHtml(m));
-    box.scrollTop = box.scrollHeight;
+    toBottom();
     markRead(m.id);
   };
   window.addEventListener('pf:message', onMsg);
