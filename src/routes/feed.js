@@ -61,7 +61,7 @@ function cleanLink(v) {
 
 module.exports = (r) => {
   r.get('/api/feed', async (ctx) => {
-    const before = Number(ctx.query.get('before') || 0);
+    const before = Math.max(0, Math.trunc(Number(ctx.query.get('before')) || 0));
     const filter = ctx.query.get('filter') || '';
     const rows = await db.many(
       `SELECT ${POST_COLS}, pr.read_at
@@ -150,7 +150,9 @@ module.exports = (r) => {
     if (sendAt && isNaN(sendAt)) throw new HttpError(400, 'bad_send_at');
     const imageId = b.image_media_id ? Number(b.image_media_id) : null;
     const videoId = b.video_id ? Number(b.video_id) : null;
-    if (imageId && !(await db.one(`SELECT 1 FROM media WHERE id=$1 AND kind='image'`, [imageId]))) throw new HttpError(400, 'bad_image');
+    // Only your own upload (leaders can already see every file). Stops attaching someone else's chat photo
+    // to a post you author just to read it.
+    if (imageId && !(await db.one(`SELECT 1 FROM media WHERE id=$1 AND kind='image' AND ($2 OR uploaded_by=$3)`, [imageId, perm.isLeader(ctx.user), ctx.user.id]))) throw new HttpError(400, 'bad_image');
     if (videoId && !(await db.one('SELECT 1 FROM videos WHERE id=$1', [videoId]))) throw new HttpError(400, 'bad_video');
     const needsApproval = !!b.needs_approval;
     const status = needsApproval ? 'pending_approval' : 'scheduled';
@@ -203,11 +205,13 @@ module.exports = (r) => {
     if (sendAt && isNaN(sendAt)) throw new HttpError(400, 'bad_send_at');
     await db.query(
       `UPDATE posts SET title=COALESCE($2,title), body=COALESCE($3,body), sms_text=COALESCE($4,sms_text),
-         status='scheduled', send_at=$5, approved_by=$6, approved_at=now() WHERE id=$1`,
+         status='scheduled', send_at=COALESCE($5, send_at), approved_by=$6, approved_at=now() WHERE id=$1`,
       [id, b.title != null ? String(b.title).slice(0, 200) : null, b.body != null ? String(b.body).slice(0, 5000) : null,
         b.sms_text != null ? String(b.sms_text).slice(0, 300) : null, sendAt, ctx.user.id]);
     await db.query('INSERT INTO audit_log(user_id, action, detail) VALUES($1,$2,$3)', [ctx.user.id, 'approve', String(id)]);
-    if (!sendAt || sendAt <= new Date()) return { ok: true, ...(await delivery.deliverPost(id)) };
+    // No new time from Tom = keep the author's send time (if any).
+    const when = sendAt || (p.send_at ? new Date(p.send_at) : null);
+    if (!when || when <= new Date()) return { ok: true, ...(await delivery.deliverPost(id)) };
     return { ok: true, scheduled: true };
   });
 

@@ -3,7 +3,7 @@ const db = require('../db');
 const perm = require('../perm');
 const tiers = require('../tiers');
 const reports = require('../reports');
-const { HttpError, intParam } = require('../http');
+const { HttpError, intParam, dateParam } = require('../http');
 const { weekStart, addDays } = require('../time');
 
 /** Strip what this viewer may not see from a tier row (bottom-10 privacy, enforced here). */
@@ -16,7 +16,10 @@ async function privateTierView(user, row) {
     red_metric: row.red_metric, red_value: row.red_value,
   };
   if (!seeAll) {
-    if (row.tier === 'bottom10') { out.tier = null; out.rank = null; }
+    // Hide tier + rank for BOTH middle and bottom-10 stores. Hiding them only for bottom 10 made
+    // "no tier, no rank" itself the tell. Viewers without bottom-10 rights only ever see the public
+    // tiers (top 10, most improved).
+    if (row.tier === 'bottom10' || row.tier === 'middle') { out.tier = null; out.rank = null; }
     delete out.red_metric; delete out.red_value;
   }
   return out;
@@ -87,7 +90,7 @@ module.exports = (r) => {
   // Full tier list (incl. bottom 10) — RM (own region) / exec / admin only.
   r.get('/api/tiers', async (ctx) => {
     perm.need(ctx.user, 'rm', 'exec', 'admin');
-    const week = ctx.query.get('week') || (await currentTierWeek());
+    const week = dateParam(ctx.query.get('week')) || (await currentTierWeek());
     if (!week) return { week: null, rows: [] };
     const scope = await perm.scopeStoreIds(ctx.user);
     const rows = (await tiers.weekRows(week)).filter((x) => scope === null || scope.includes(x.store_id));
@@ -114,7 +117,7 @@ module.exports = (r) => {
 
   r.get('/api/commitments', async (ctx) => {
     perm.need(ctx.user, 'rm', 'exec', 'admin');
-    const week = /^\d{4}-\d{2}-\d{2}$/.test(ctx.query.get('week') || '') ? ctx.query.get('week') : weekStart();
+    const week = dateParam(ctx.query.get('week')) || weekStart();
     const rows = await reports.commitmentStats(week, await perm.scopeStoreIds(ctx.user));
     return { week, rows, replied: rows.filter((x) => x.body).length, total: rows.length };
   });

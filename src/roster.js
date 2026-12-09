@@ -37,6 +37,27 @@ async function ensureStore(number, { name, state, regionId } = {}) {
 }
 
 /**
+ * Keep stores.manager_user_id / regions.rm_user_id in step with a user's role, store, region and active flag.
+ * Private bottom-10 alerts, call lists and RM visits are addressed through these pointers, so a stale one
+ * (manager demoted to staff, moved store, RM moved region, deactivated) would leak private alerts.
+ * prevRegionId = the user's region before this change (RMs can cover several regions via Admin > Stores;
+ * only the region they moved away from is released).
+ */
+async function applyLeadership(userId, prevRegionId = null) {
+  const u = await db.one('SELECT id, role, store_id, region_id, active FROM users WHERE id=$1', [userId]);
+  if (!u) return;
+  const isMgr = u.active && u.role === 'manager' && u.store_id;
+  await db.query('UPDATE stores SET manager_user_id=NULL WHERE manager_user_id=$1 AND ($2::int IS NULL OR id<>$2)', [u.id, isMgr ? u.store_id : null]);
+  if (isMgr) await db.query('UPDATE stores SET manager_user_id=$1 WHERE id=$2', [u.id, u.store_id]);
+  const isRm = u.active && u.role === 'rm';
+  if (!isRm) await db.query('UPDATE regions SET rm_user_id=NULL WHERE rm_user_id=$1', [u.id]);
+  else {
+    if (prevRegionId && Number(prevRegionId) !== Number(u.region_id)) await db.query('UPDATE regions SET rm_user_id=NULL WHERE id=$1 AND rm_user_id=$2', [prevRegionId, u.id]);
+    if (u.region_id) await db.query('UPDATE regions SET rm_user_id=$1 WHERE id=$2', [u.id, u.region_id]);
+  }
+}
+
+/**
  * CSV columns: name, phone, store, role, region (+ optional store_name, state, sms_opt_in, booking_link, approver).
  * Upserts by phone. Returns {created, updated, errors:[{line,error}]}.
  */
@@ -60,7 +81,7 @@ async function importRosterCsv(text) {
     if ((role === 'staff' || role === 'manager') && !storeId) { out.errors.push({ line: r._line, error: 'store required for staff/manager' }); continue; }
     const smsOptIn = pick(r, ['sms_opt_in', 'sms_consent', 'text_opt_in', 'opt_in']);
     const consentSms = smsOptIn === '' ? null : yes(smsOptIn);
-    const existing = await db.one('SELECT id FROM users WHERE phone=$1', [phone]);
+    const existing = await db.one('SELECT id, region_id FROM users WHERE phone=$1', [phone]);
     let userId;
     if (existing) {
       await db.query(
@@ -80,8 +101,7 @@ async function importRosterCsv(text) {
           pick(r, ['booking_link']), yes(pick(r, ['approver']))]);
       userId = u.id; out.created++;
     }
-    if (role === 'manager' && storeId) await db.query('UPDATE stores SET manager_user_id=$1 WHERE id=$2', [userId, storeId]);
-    if (role === 'rm' && regionId) await db.query('UPDATE regions SET rm_user_id=$1 WHERE id=$2', [userId, regionId]);
+    await applyLeadership(userId, existing ? existing.region_id : null);
   }
   await org.syncGroups();
   return out;
@@ -110,4 +130,4 @@ async function pullFromDomo() {
   return importStoreMappingCsv(text);
 }
 
-module.exports = { importRosterCsv, importStoreMappingCsv, pullFromDomo, ensureRegion, ensureStore, normRole };
+module.exports = { importRosterCsv, importStoreMappingCsv, pullFromDomo, ensureRegion, ensureStore, normRole, applyLeadership };

@@ -84,10 +84,20 @@ function intParam(v, name = 'id') {
   return n;
 }
 
+/** Optional YYYY-MM-DD query value. '' / null -> null; anything else must be a real date (else 400). */
+function dateParam(v, name = 'week') {
+  if (v === null || v === undefined || v === '') return null;
+  const s = String(v);
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s);
+  const d = m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3])) : null;
+  if (!d || d.toISOString().slice(0, 10) !== s) throw new HttpError(400, `bad_${name}`);
+  return s;
+}
+
 function clientIp(req) {
   const xf = req.headers['x-forwarded-for'];
   if (xf) return String(xf).split(',')[0].trim();
   return req.socket.remoteAddress || '';
 }
 
-module.exports = { HttpError, parseCookies, readBody, readJson, readForm, send, json, Router, intParam, clientIp };
+module.exports = { HttpError, parseCookies, readBody, readJson, readForm, send, json, Router, intParam, dateParam, clientIp };

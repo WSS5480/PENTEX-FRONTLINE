@@ -63,10 +63,12 @@ function metricLabel(m) { return strings.metric[m] || (m ? String(m).replace(/_/
 
 async function storeContext(storeId) {
   return db.one(
-    `SELECT s.id, s.number, s.name AS store_name, s.region_id, s.manager_user_id,
-            m.name AS manager_name, r.rm_user_id, rm.name AS rm_name, rm.booking_link AS rm_booking
-       FROM stores s LEFT JOIN users m ON m.id=s.manager_user_id AND m.active
-       LEFT JOIN regions r ON r.id=s.region_id LEFT JOIN users rm ON rm.id=r.rm_user_id AND rm.active
+    // Private alerts only ever go to an ACTIVE user who still holds the role (defense in depth against
+    // stale pointers: a demoted manager or moved RM must not get bottom-10 alerts).
+    `SELECT s.id, s.number, s.name AS store_name, s.region_id, m.id AS manager_user_id,
+            m.name AS manager_name, rm.id AS rm_user_id, rm.name AS rm_name, rm.booking_link AS rm_booking
+       FROM stores s LEFT JOIN users m ON m.id=s.manager_user_id AND m.active AND m.role='manager' AND m.store_id=s.id
+       LEFT JOIN regions r ON r.id=s.region_id LEFT JOIN users rm ON rm.id=r.rm_user_id AND rm.active AND rm.role='rm'
       WHERE s.id=$1`, [storeId]);
 }
 
@@ -222,7 +224,7 @@ async function runMidweekPulse(now) {
     for (const r of list) { if (!byRegion.has(r.region_id)) byRegion.set(r.region_id, []); byRegion.get(r.region_id).push(r); }
     let n = 0;
     for (const [regionId, stores] of byRegion) {
-      const rg = await db.one('SELECT rm_user_id FROM regions WHERE id=$1', [regionId]);
+      const rg = await db.one(`SELECT r.rm_user_id FROM regions r JOIN users u ON u.id=r.rm_user_id AND u.active AND u.role='rm' WHERE r.id=$1`, [regionId]);
       if (!rg || !rg.rm_user_id) continue;
       await makePost(cl, {
         type: 'note_to_manager', private: true, audience: { users: [rg.rm_user_id] }, linkPath: '/rm',
@@ -284,7 +286,7 @@ async function runViewRateReport(now) {
   const video = await reports.currentMondayVideo(weekStart(now));
   if (!video) return { skipped: 'no_video' };
   const toms = await approverIds();
-  const rms = await db.many(`SELECT DISTINCT r.rm_user_id AS id FROM regions r JOIN users u ON u.id=r.rm_user_id AND u.active WHERE r.rm_user_id IS NOT NULL`);
+  const rms = await db.many(`SELECT DISTINCT r.rm_user_id AS id FROM regions r JOIN users u ON u.id=r.rm_user_id AND u.active AND u.role='rm' WHERE r.rm_user_id IS NOT NULL`);
   const send = async (userIds, scope) => {
     const stats = await reports.videoStoreStats(video.id, scope);
     const t = reports.totals(stats);

@@ -3,7 +3,7 @@ const config = require('../config');
 const db = require('../db');
 const perm = require('../perm');
 const reports = require('../reports');
-const { HttpError, intParam, send } = require('../http');
+const { HttpError, intParam, dateParam, send } = require('../http');
 const { weekStart, addDays } = require('../time');
 const { safeEqual, toCsv } = require('../util');
 
@@ -75,12 +75,12 @@ module.exports = (r) => {
   });
 
   r.get('/api/reports/must-read', async (ctx) => {
-    const since = ctx.query.get('since') && /^\d{4}-\d{2}-\d{2}$/.test(ctx.query.get('since')) ? ctx.query.get('since') : addDays(weekStart(), -21);
+    const since = dateParam(ctx.query.get('since'), 'week') || addDays(weekStart(), -21);
     return { since, posts: await reports.mustReadStats(since, await perm.scopeStoreIds(ctx.user)) };
   }, LEAD);
 
   r.get('/api/reports/bottom10', async (ctx) => {
-    const week = ctx.query.get('week') || (await tierWeek());
+    const week = dateParam(ctx.query.get('week')) || (await tierWeek());
     if (!week) return { week: null, stores: [] };
     return { week, stores: await reports.bottom10(week, await perm.scopeStoreIds(ctx.user)) };
   }, LEAD);

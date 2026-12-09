@@ -66,7 +66,7 @@ module.exports = (r) => {
     if (ctx.user.role === 'rm' && kind === 'monday') throw new HttpError(403, 'forbidden');
     const title = String(b.title || '').trim().slice(0, 200);
     if (!title) throw new HttpError(400, 'title_required');
-    const m = await db.one(`SELECT * FROM media WHERE id=$1 AND kind='video'`, [Number(b.media_id)]);
+    const m = await db.one(`SELECT * FROM media WHERE id=$1 AND kind='video' AND ($2 OR uploaded_by=$3)`, [Number(b.media_id) || 0, perm.isLeader(ctx.user), ctx.user.id]);
     if (!m) throw new HttpError(400, 'bad_media');
     const week = /^\d{4}-\d{2}-\d{2}$/.test(b.week || '') ? weekStart(new Date(b.week + 'T12:00:00-06:00')) : weekStart();
     const duration = (await media.probeDuration(m)) || null;

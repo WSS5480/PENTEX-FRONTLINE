@@ -58,6 +58,7 @@ module.exports = (r) => {
     if ((role === 'staff' || role === 'manager') && !storeId) throw new HttpError(400, 'store_required');
     const booking = String(b.booking_link || '').trim();
     if (booking && !/^https:\/\/\S+$/i.test(booking)) throw new HttpError(400, 'bad_link');
+    const prev = id ? await db.one('SELECT region_id FROM users WHERE id=$1', [id]) : null;
     try {
       let u;
       if (id) {
@@ -71,8 +72,7 @@ module.exports = (r) => {
           `INSERT INTO users(name,phone,role,store_id,region_id,is_approver,booking_link,consent_sms,consent_text) VALUES($1,$2,$3,$4,$5,$6,NULLIF($7,''),$8,$9) RETURNING id`,
           [name, phone, role, storeId, regionId, !!b.is_approver, booking, b.sms_opt_in ? true : null, b.sms_opt_in ? 'Written opt-in collected (admin entry)' : null]);
       }
-      if (role === 'manager' && storeId && b.active !== false) await db.query('UPDATE stores SET manager_user_id=$1 WHERE id=$2', [u.id, storeId]);
-      if (role === 'rm' && regionId && b.active !== false) await db.query('UPDATE regions SET rm_user_id=$1 WHERE id=$2', [u.id, regionId]);
+      await roster.applyLeadership(u.id, prev ? prev.region_id : null);
       await audit(ctx.user, id ? 'user_update' : 'user_create', { id: u.id });
       await org.syncGroupChats();
       return { id: u.id };
@@ -124,8 +124,16 @@ module.exports = (r) => {
     return { ok: true };
   }, ADMIN);
 
+  // A region's RM must be an active user with the RM role (private bottom-10 alerts go to this person).
+  async function checkRm(id) {
+    if (!id) return null;
+    const u = await db.one(`SELECT id FROM users WHERE id=$1 AND active AND role='rm'`, [Number(id)]);
+    if (!u) throw new HttpError(400, 'bad_rm');
+    return u.id;
+  }
   r.post('/api/admin/regions', async (ctx) => {
     const b = await ctx.body();
+    await checkRm(b.rm_user_id);
     const id = await roster.ensureRegion(b.name);
     if (!id) throw new HttpError(400, 'name_required');
     if (b.rm_user_id) await db.query('UPDATE regions SET rm_user_id=$2 WHERE id=$1', [id, Number(b.rm_user_id)]);
@@ -135,7 +143,8 @@ module.exports = (r) => {
   r.put('/api/admin/regions/:id', async (ctx) => {
     const id = intParam(ctx.params.id);
     const b = await ctx.body();
-    await db.query('UPDATE regions SET name=COALESCE(NULLIF($2,\'\'),name), rm_user_id=$3 WHERE id=$1', [id, String(b.name || '').trim(), b.rm_user_id ? Number(b.rm_user_id) : null]);
+    const rmId = await checkRm(b.rm_user_id);
+    await db.query('UPDATE regions SET name=COALESCE(NULLIF($2,\'\'),name), rm_user_id=$3 WHERE id=$1', [id, String(b.name || '').trim(), rmId]);
     await org.syncGroups();
     return { ok: true };
   }, ADMIN);

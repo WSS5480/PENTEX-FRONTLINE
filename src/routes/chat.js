@@ -88,7 +88,7 @@ module.exports = (r) => {
       if (ctx.user.role !== 'admin') throw new HttpError(404, 'not_found');
       await db.query('INSERT INTO audit_log(user_id, action, detail) VALUES($1,$2,$3)', [ctx.user.id, 'chat_audit_read', String(id)]);
     }
-    const before = Number(ctx.query.get('before') || 0);
+    const before = Math.max(0, Math.trunc(Number(ctx.query.get('before')) || 0));
     const rows = await db.many(
       `SELECT m.id, m.body, m.image_media_id, m.created_at, m.user_id, u.name AS user_name
          FROM messages m LEFT JOIN users u ON u.id=m.user_id

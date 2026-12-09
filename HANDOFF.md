@@ -143,7 +143,8 @@ Admin > Automations: on/off, mode, templates, Run now (force re-run asks first),
 
 ### Privacy rules enforced on the server
 - Bottom-10 status is visible only to that store's manager, its RM, and exec/admin. Staff never get the
-  `bottom10` label, rank or red metric, even for their own store. Public leaderboard = top 10 + most improved.
+  `bottom10` label, rank or red metric, even for their own store, and middle stores look identical to them
+  (no tier, no rank). Public leaderboard = top 10 + most improved.
 - Bottom-10 alerts, call lists, escalations, personal notes are `private` posts to named users only.
 - Domo `reads` export excludes private posts.
 - Admin chat audit is read-only and every audit read is logged.
@@ -179,12 +180,17 @@ Added during the build:
 - 2026-12-09 - (review) **DEMO mode requires explicit `DEMO_MODE=1`.** Without Twilio and without DEMO_MODE the login refuses to send codes ("Texting not set up yet"); only `ADMIN_PHONE` gets a code, printed to the server log. Reason: the app was going to be deployed before Twilio creds exist, and DEMO showed codes on screen to anyone who typed a roster phone (account takeover). Manager directive.
 - 2026-12-09 - (review) Login codes are never stored in `sms_outbox` (redacted). Reason: admin/DB readers could otherwise use a live code.
 - 2026-12-09 - (review) Twilio webhook refuses requests when `TWILIO_AUTH_TOKEN` is not set (outside DEMO). Reason: unsigned requests could forge START (consent) or STOP for any employee.
+- 2026-12-09 - (review) Viewers without bottom-10 rights (staff) see NO tier label and NO rank for middle stores either. Reason: hiding them only for bottom-10 stores made "no tier, no rank" itself reveal bottom 10. Staff still see gap, past due %, streak; top 10 / most improved labels stay public.
+- 2026-12-09 - (review) `stores.manager_user_id` / `regions.rm_user_id` are kept in step with role/store/region/active on every admin edit and roster import (`roster.applyLeadership`), automations only address an active user who still holds the manager/RM role, and a region's RM must be an active RM. Reason: a demoted manager or moved RM kept receiving private bottom-10 alerts.
+- 2026-12-09 - (review) Posts/videos may only attach media the author uploaded (leaders excepted). Reason: a manager could attach another person's chat photo id to their own post and then open it.
+- 2026-12-09 - (review) Approving a draft without picking a new time keeps the author's scheduled send time (was: sent immediately).
 - 2026-12-09 - Video completion = furthest position >= 90% of duration; seconds watched only counts real playback (seeks ignored, max 30 s per beacon). Duration from ffprobe, else learned from the player.
 
 ## 6. Change log
 
 - 2026-12-09 - v1 built: all 15 SPEC features, public SMS terms/privacy pages, demo seed, render.yaml, 63 tests, Playwright QA screenshots (`screenshots/`).
 - 2026-12-09 - Review fix: DEMO mode only with `DEMO_MODE=1`; no-Twilio mode refuses codes except ADMIN_PHONE (server log); login codes redacted in outbox; Twilio webhook refuses unsigned requests; admin status shows "Texting not set up yet". Tests: `test/no_sms_mode.test.js`.
+- 2026-12-09 - Review fix: media IDOR via post image id; bottom-10 inference by staff (middle tier/rank hidden too); stale manager/RM pointers leaking private alerts; approval kept author's send time; bad `week`/`since`/`before` query values return 400 not 500. Tests: `test/review_security.test.js`.
 - 2026-12-09 - QA fixes: app shell missing after phone login (login screen reused `#view`); chat composer hidden behind tab bar; `[hidden]` overridden by flex; progress beacon SQL type error; stale async views overwriting newer screens (each route now renders into a fresh container); personal-note texts kept `{first_name}`.
 
 ## 7. Open items
