@@ -96,3 +96,11 @@ test('tier URL import only accepts https', async () => {
   const r = await admin.post('/api/admin/tiers/url', { url: 'http://example.com/x.csv' });
   assert.equal(r.status, 400);
 });
+
+test('text links fall back to RENDER_EXTERNAL_URL when PUBLIC_URL is not set', () => {
+  const { execFileSync } = require('child_process');
+  const out = execFileSync(process.execPath, ['-e', "console.log(require('./src/config').publicUrl)"], {
+    cwd: require('path').join(__dirname, '..'), env: { ...process.env, PUBLIC_URL: '', RENDER_EXTERNAL_URL: 'https://pentex-frontline.onrender.com/' },
+  }).toString().trim();
+  assert.equal(out, 'https://pentex-frontline.onrender.com');
+});

@@ -72,7 +72,7 @@ main#view { padding-bottom: calc(76px + var(--safe-b)); outline: none; max-width
 .btn.danger { color: var(--bad); border-color: #f0b9bc; }
 .btn.ok { background: #e7f5ec; border-color: #a6d8b8; color: var(--ok); }
 .btn.big { min-height: 56px; font-size: 1.05rem; }
-.btn.small { min-height: 40px; padding: .35rem .75rem; font-size: .9rem; }
+.btn.small { min-height: 44px; padding: .35rem .75rem; font-size: .9rem; }
 .btn.wide { width: 100%; margin: .4rem 0; }
 .btn.link { background: none; border: 0; color: var(--blue); }
 .icon-btn { display: inline-grid; place-items: center; min-width: var(--tap); min-height: var(--tap); border: 0; background: none; font-size: 1.2rem; cursor: pointer; border-radius: 10px; }
@@ -86,13 +86,13 @@ label { font-weight: 600; font-size: .95rem; }
 input, select, textarea { font: inherit; font-size: 16px; width: 100%; min-height: var(--tap); padding: .6rem .75rem; border: 1.5px solid #b9bfc9; border-radius: 10px; background: #fff; color: var(--ink); max-width: 100%; }
 textarea { resize: vertical; min-height: 80px; }
 input:focus, select:focus, textarea:focus, .btn:focus-visible, a:focus-visible { outline: 3px solid #f2b2b6; outline-offset: 1px; border-color: var(--red); }
-.check { display: flex; align-items: flex-start; gap: .6rem; font-weight: 500; min-height: 40px; padding: .35rem 0; cursor: pointer; }
+.check { display: flex; align-items: center; gap: .6rem; font-weight: 500; min-height: 44px; padding: .35rem 0; cursor: pointer; }
 .check input { width: 24px; height: 24px; min-height: 0; flex: none; margin: 0; accent-color: var(--red); }
 .check.inline { display: inline-flex; margin-right: .75rem; }
 fieldset.box { border: 1.5px solid var(--line); border-radius: var(--radius); padding: .6rem .9rem .9rem; margin: .4rem 0; background: var(--card); min-width: 0; }
 fieldset legend { font-weight: 800; padding: 0 .3rem; }
-details summary { cursor: pointer; font-weight: 700; min-height: 40px; display: flex; align-items: center; }
-.switch { display: inline-flex; align-items: center; gap: .4rem; font-weight: 700; }
+details summary { cursor: pointer; font-weight: 700; min-height: 44px; display: flex; align-items: center; }
+.switch { display: inline-flex; align-items: center; gap: .4rem; font-weight: 700; min-height: 44px; min-width: 44px; cursor: pointer; }
 .switch input { width: 24px; height: 24px; min-height: 0; accent-color: var(--red); }
 .filters input { flex: 1 1 200px; width: auto; } .filters select { flex: 0 1 180px; width: auto; }
 
@@ -128,7 +128,7 @@ a.card:hover { border-color: #b8bec8; }
 .loading { padding: 2rem; text-align: center; color: var(--muted); }
 .lead { font-size: 1.05rem; font-weight: 600; }
 .chips { display: flex; flex-wrap: wrap; gap: .4rem; margin: .7rem 0; }
-.chip-btn { display: inline-flex; align-items: center; min-height: 40px; padding: .3rem .9rem; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; font-weight: 700; font-size: .9rem; cursor: pointer; font-family: inherit; }
+.chip-btn { display: inline-flex; align-items: center; min-height: 44px; padding: .3rem .9rem; border-radius: 999px; border: 1.5px solid var(--line); background: var(--card); color: var(--ink); text-decoration: none; font-weight: 700; font-size: .9rem; cursor: pointer; font-family: inherit; }
 .chip-btn.on { background: var(--ink); border-color: var(--ink); color: #fff; }
 .banner { display: flex; align-items: center; gap: .6rem; background: #fff6d6; border: 1px solid #f0d77c; border-radius: var(--radius); padding: .75rem .9rem; margin: .75rem 0; color: var(--ink); text-decoration: none; font-weight: 600; flex-wrap: wrap; }
 .banner.info { background: #e9f0ff; border-color: #b9ccf5; font-weight: 400; }
@@ -165,7 +165,7 @@ a.tile:hover { border-color: var(--red); }
 .link-card { display: flex; align-items: center; gap: .5rem; }
 .chev { color: var(--muted); font-size: 1.3rem; margin-left: auto; }
 .rm-store.b10 { border-left: 4px solid var(--red); }
-.link-row { text-decoration: none; color: inherit; min-height: 40px; flex-wrap: wrap; }
+.link-row { text-decoration: none; color: inherit; min-height: 44px; flex-wrap: wrap; }
 .note-form { display: flex; gap: .5rem; align-items: flex-end; margin-top: .5rem; }
 .note-form textarea { min-height: 60px; }
 .install-steps ol { padding-left: 1.3rem; }
@@ -241,3 +241,6 @@ body.legal { background: #fff; }
 .toast.bad { background: var(--bad); }
 @media (min-width: 900px) { .toast { bottom: 2rem; } }
 .note-form .btn { flex: none; white-space: nowrap; }
+
+/* Review: 44px tap targets for headline links in cards (Sent list etc.) */
+.card h2 > a { display: inline-flex; align-items: center; min-height: 44px; }

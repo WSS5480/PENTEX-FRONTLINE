@@ -9,7 +9,8 @@ const config = {
   port: Number(env.PORT || 3000),
   databaseUrl: env.DATABASE_URL || '',
   sessionSecret: env.SESSION_SECRET || '', // generated + stored in settings if missing (demo)
-  publicUrl: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
+  // Links in texts/pushes. Render sets RENDER_EXTERNAL_URL itself, so links still work if PUBLIC_URL was missed.
+  publicUrl: (env.PUBLIC_URL || env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, ''),
   mediaDir: env.MEDIA_DIR || (env.RENDER ? '/var/data/media' : path.join(__dirname, '..', 'media')),
   twilio: {
     accountSid: env.TWILIO_ACCOUNT_SID || '',

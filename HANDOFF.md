@@ -71,7 +71,7 @@ Deploy: Render Blueprint `render.yaml` (web service Node starter, 10 GB disk at 
 |---|---|---|
 | `DATABASE_URL` | yes | From the Render database (Blueprint wires it). Only required var. |
 | `SESSION_SECRET` | yes | Blueprint generates it. If missing, one is generated and stored in the DB. |
-| `PUBLIC_URL` | no | e.g. the onrender.com URL. Used in text links and Twilio signature checks. |
+| `PUBLIC_URL` | no | e.g. the onrender.com URL. Used in text links and Twilio signature checks. If missing, Render's own `RENDER_EXTERNAL_URL` is used. |
 | `MEDIA_DIR` | no | `/var/data/media` on Render (persistent disk). |
 | `TZ` | no | `America/Chicago` |
 | `TWILIO_ACCOUNT_SID` | yes | Twilio console. |
@@ -193,6 +193,8 @@ Added during the build:
 - 2026-12-09 - (review) Tier import retries until this week's file is in. Reason: plan has Domo writing the file Mon 6 AM but the import ran once at 5:30, so every Monday automation would silently wait all day.
 - 2026-12-09 - (review) Max 10 wrong login codes per phone per 24 h. Reason: per-code (5) and per-request limits still allowed ~720 guesses/day/phone; the per-IP limit trusts X-Forwarded-For, which a client can forge.
 - 2026-12-09 - (review) First-login SMS consent box is NOT pre-checked, unless the roster already has the person's written opt-in (`consent_sms=true`). Reason: carriers/TCPA practice do not accept a pre-checked box as opt-in. Counsel should still confirm wording (open item 2).
+- 2026-12-09 - (review) Phone tap targets: small buttons, chips, checkbox rows, dropdown summaries, link rows and toggles are at least 44 px (was 40). Steve's big-tap-target rule.
+- 2026-12-09 - (review) Blueprint database is internal-only (`ipAllowList: []`). Reason: employee phone numbers should not be reachable from the internet; the web service uses the internal connection string.
 - 2026-12-09 - Video completion = furthest position >= 90% of duration; seconds watched only counts real playback (seeks ignored, max 30 s per beacon). Duration from ffprobe, else learned from the player.
 
 ## 6. Change log
@@ -203,6 +205,7 @@ Added during the build:
 - 2026-12-09 - Review fix: Run now / scheduled double-send; tier import retry until this week lands; posts stuck in `sending` re-queued on boot; DST tests. Tests: `test/review_scheduler.test.js`.
 - 2026-12-09 - Review fix: per-phone daily wrong-code cap; aborted uploads no longer leave partial files (plus boot cleanup); SMS consent box not pre-checked. Tests: `test/review_upload.test.js`, auth test.
 - 2026-12-09 - Review fix: junk JSON / non-numeric ids return 400 (Postgres 22xxx mapped centrally) instead of 500; file streams can't crash the process; unhandled rejections are logged not fatal; max 5 SSE streams per person; deactivating a person closes their live streams.
+- 2026-12-09 - Review fix (UI/deploy): 44 px tap targets; non-approver exec on Approvals gets the no-access page (was an error page); text links fall back to `RENDER_EXTERNAL_URL` (were `http://localhost:3000` without PUBLIC_URL); DB internal-only. Review screenshots go to `review-screenshots/` (gitignored).
 - 2026-12-09 - QA fixes: app shell missing after phone login (login screen reused `#view`); chat composer hidden behind tab bar; `[hidden]` overridden by flex; progress beacon SQL type error; stale async views overwriting newer screens (each route now renders into a fresh container); personal-note texts kept `{first_name}`.
 
 ## 7. Open items

@@ -62,3 +62,4 @@ databases:
   - name: pentex-frontline-db
     databaseName: pentex_frontline
     plan: basic-256mb
+    ipAllowList: [] # internal connections only (the web service); no public access to employee data

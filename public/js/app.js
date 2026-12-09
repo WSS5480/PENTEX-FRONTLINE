@@ -175,7 +175,7 @@ async function route() {
   el.className = 'view-root';
   $('#view').replaceChildren(el);
   if (!match) { el.innerHTML = `<div class="pad"><h1>${esc(t('not_found'))}</h1><a class="btn" href="#/">${esc(t('go_home'))}</a></div>`; return; }
-  if (!match.r.roles.includes(state.me.user.role)) { el.innerHTML = `<div class="pad"><h1>${esc(t('no_access'))}</h1><a class="btn" href="#/">${esc(t('go_home'))}</a></div>`; return; }
+  if (!match.r.roles.includes(state.me.user.role) || (match.r.nav === 'approvals' && !isApprover())) { el.innerHTML = `<div class="pad"><h1>${esc(t('no_access'))}</h1><a class="btn" href="#/">${esc(t('go_home'))}</a></div>`; return; }
   setActiveNav(match.r.nav, '#' + path);
   el.scrollTop = 0; window.scrollTo(0, 0);
   try {
