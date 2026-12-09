@@ -8,6 +8,7 @@ process.env.DATABASE_URL = process.env.TEST_DATABASE_URL || 'postgres://postgres
 process.env.MEDIA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'pf-test-media-'));
 process.env.EXPORT_KEY = process.env.EXPORT_KEY || 'export-test-key';
 process.env.API_KEY = process.env.API_KEY || 'api-test-key';
+process.env.DEMO_MODE = process.env.DEMO_MODE ?? '1'; // tests run in DEMO mode unless a test file sets it first
 delete process.env.TWILIO_ACCOUNT_SID; delete process.env.TWILIO_FROM_NUMBER; delete process.env.TWILIO_MESSAGING_SERVICE_SID;
 
 const db = require('../src/db');

@@ -49,6 +49,12 @@ async function requestCode(rawPhone, ip) {
   }
 
   const user = await db.one('SELECT id, active FROM users WHERE phone=$1', [phone]);
+  // Texting not set up (no Twilio, no DEMO_MODE=1): never put a code on screen. Only ADMIN_PHONE can
+  // get a code, and it goes to the server log (Render > Logs) so Steve can bootstrap the app.
+  const isAdminPhone = !!config.adminPhone && normalizePhone(config.adminPhone) === phone;
+  if (!config.smsReady && !(isAdminPhone && user && user.active)) {
+    throw new HttpError(503, 'sms_not_configured');
+  }
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   // Always record the attempt (counts toward rate limits, even for unknown phones).
   await db.query(
@@ -59,8 +65,12 @@ async function requestCode(rawPhone, ip) {
     if (config.demo) throw new HttpError(404, 'not_on_roster');
     return { sent: true };
   }
+  if (!config.smsReady) {
+    console.log(`[auth] Texting not set up: ADMIN_PHONE login code ${code} (expires in ${Math.round(config.codeTtlMs / 60000)} min)`);
+    return { sent: true };
+  }
   const body = strings.sms_login_code.replace('{code}', code);
-  await sms.sendSms({ userId: user.id, to: phone, body, transactional: true });
+  await sms.sendSms({ userId: user.id, to: phone, body, transactional: true, logBody: strings.sms_login_code.replace('{code}', '******') });
   return config.demo ? { sent: true, demoCode: code } : { sent: true };
 }
 

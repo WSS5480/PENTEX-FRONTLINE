@@ -11,7 +11,8 @@ Buddy's Home Furnishings: Tom's Monday video, texts and push, chat, story bank, 
 ```bash
 npm install
 export DATABASE_URL=postgres://postgres@localhost:5432/frontline   # only required variable
-npm run seed:demo      # wipes the DB and loads a fake 62-store org (refuses if Twilio is configured)
+export DEMO_MODE=1      # DEMO mode must be explicit (never set it on the real Render service)
+npm run seed:demo      # wipes the DB and loads a fake 62-store org (refuses unless DEMO mode)
 npm start              # http://localhost:3000  (DEMO mode: code shown on screen, texts go to Admin > Dev outbox)
 ```
 

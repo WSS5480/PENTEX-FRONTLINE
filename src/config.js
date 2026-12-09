@@ -40,7 +40,12 @@ const config = {
   pastDueTarget: 6, // percent, from the communication plan
 };
 
-// DEMO mode = Twilio not configured. Codes shown on screen, SMS go to the dev outbox.
-config.demo = !(config.twilio.accountSid && config.twilio.authToken && (config.twilio.from || config.twilio.messagingServiceSid));
+// Texting is set up when Twilio is fully configured.
+config.twilioConfigured = !!(config.twilio.accountSid && config.twilio.authToken && (config.twilio.from || config.twilio.messagingServiceSid));
+// DEMO mode needs an explicit DEMO_MODE=1 AND no Twilio. In DEMO: codes shown on screen, SMS go to the dev outbox.
+// Without Twilio and without DEMO_MODE the app refuses to send login codes ("Texting not set up yet"),
+// except a code for ADMIN_PHONE, which is printed to the server log only (bootstrap).
+config.demo = !config.twilioConfigured && env.DEMO_MODE === '1';
+config.smsReady = config.twilioConfigured || config.demo;
 
 module.exports = config;

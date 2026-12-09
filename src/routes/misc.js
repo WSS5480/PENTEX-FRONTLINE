@@ -71,6 +71,9 @@ module.exports = (r) => {
   // ---------- Twilio inbound SMS: STOP / START / HELP ----------
   r.post('/api/twilio/inbound', async (ctx) => {
     const params = await readForm(ctx.req);
+    // No Twilio auth token = we cannot verify the sender. Outside DEMO mode refuse, so nobody can
+    // forge STOP/START for an employee's number.
+    if (!config.twilio.authToken && !config.demo) throw new HttpError(403, 'bad_signature');
     if (config.twilio.authToken) {
       const base = config.publicUrl || `https://${ctx.req.headers['x-forwarded-host'] || ctx.req.headers.host}`;
       const url = base + ctx.req.url;

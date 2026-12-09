@@ -180,6 +180,8 @@ const en = {
       consent_too_short: 'Consent wording is too short.', domo_not_configured: 'Domo is not set up yet (DOMO_CLIENT_ID / DOMO_CLIENT_SECRET / dataset id).',
       import_failed: 'Import failed.', bad_json: 'Bad request.', no_store: 'No store on your profile.', bad_store_number: 'Enter a store number.', name_required: 'Enter a name.',
       bad_subscription: 'Could not turn on notifications.', bad_api_key: 'Bad API key.', bad_store: 'Pick a store.', bad_id: 'Bad id.', too_many: 'Too many at once.', unknown_phone: 'That phone is not on the roster.', unknown_store: 'Unknown store number.', bad_signature: 'Bad signature.', bad_export_key: 'Bad export key.', method_not_allowed: 'Not allowed.', server_error: 'Server error. Please try again.',
+      sms_not_configured: 'Texting not set up yet', too_many_failures: 'Too many wrong codes for this number. Try again tomorrow or ask your manager.',
+      bad_week: 'Pick a valid week.',
     },
     legal_footer: { terms: 'SMS Terms', privacy: 'Privacy Policy' },
     login: {
@@ -304,7 +306,7 @@ const en = {
       reset: 'Reset to default wording', reset_confirm: 'Replace this message with the default wording?',
     },
     set: {
-      status: 'System status', yes: 'Set', no: 'Not set', demo: 'DEMO (Twilio not set)', live: 'Live', mode: 'Mode', public_url: 'PUBLIC_URL', twilio: 'Twilio (TWILIO_*)',
+      status: 'System status', yes: 'Set', no: 'Not set', demo: 'DEMO (DEMO_MODE=1, Twilio not set)', live: 'Live', not_ready: 'Texting not set up yet (set TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN)', mode: 'Mode', public_url: 'PUBLIC_URL', twilio: 'Twilio (TWILIO_*)',
       vapid: 'Push keys in env (VAPID_*)', session: 'SESSION_SECRET', api_key: 'API_KEY (drafts API)', export_key: 'EXPORT_KEY (Domo export)', domo: 'Domo API (DOMO_CLIENT_*)',
       domo_roster: 'DOMO_ROSTER_DATASET_ID', domo_tiers: 'DOMO_TIER_DATASET_ID', media: 'MEDIA_DIR', legal: 'Contact on public SMS pages', legal_d: 'Shown on the public pages Twilio reviews:', consent: 'Consent wording', consent_d: 'Shown on first sign-in and stored with each agreement. Counsel must confirm before go-live.',
     },

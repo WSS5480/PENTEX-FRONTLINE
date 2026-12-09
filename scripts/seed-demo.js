@@ -50,7 +50,7 @@ function makeVideo(file, label, seconds, freq) {
 
 async function main() {
   if (!config.demo && process.env.FORCE_SEED !== '1') {
-    console.error('Refusing to seed: Twilio is configured (not DEMO mode). Set FORCE_SEED=1 to wipe and seed anyway.');
+    console.error('Refusing to seed: not in DEMO mode (needs DEMO_MODE=1 and no Twilio vars). Set FORCE_SEED=1 to wipe and seed anyway.');
     process.exit(1);
   }
   await server.init();

@@ -18,7 +18,7 @@ function publicUser(u) {
 module.exports = (r) => {
   // Public boot config for the SPA.
   r.get('/api/config', async (ctx) => {
-    const out = { demo: config.demo, vapidPublicKey: push.getPublicKey(), pastDueTarget: config.pastDueTarget };
+    const out = { demo: config.demo, smsReady: config.smsReady, vapidPublicKey: push.getPublicKey(), pastDueTarget: config.pastDueTarget };
     if (config.demo && (await db.getSetting('demo_seeded')) === 'true') {
       out.demoUsers = await db.many(
         `SELECT DISTINCT ON (label) * FROM (

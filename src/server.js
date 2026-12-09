@@ -147,7 +147,9 @@ async function start({ port = config.port, runScheduler = true } = {}) {
   server.keepAliveTimeout = 65000;
   await new Promise((r) => server.listen(port, r));
   if (runScheduler) scheduler.start();
-  console.log(`Pentex Frontline listening on :${server.address().port}${config.demo ? ' (DEMO mode: Twilio not configured, SMS go to the Dev Outbox)' : ''}`);
+  console.log(`Pentex Frontline listening on :${server.address().port}${config.demo ? ' (DEMO mode: DEMO_MODE=1, SMS go to the Dev Outbox)' : ''}`);
+  if (!config.smsReady) console.warn('[boot] Texting not set up (TWILIO_* missing, DEMO_MODE not 1): login codes are refused; only ADMIN_PHONE gets a code, printed here in the log.');
+  if (config.twilioConfigured && process.env.DEMO_MODE === '1') console.warn('[boot] DEMO_MODE=1 ignored because Twilio is configured.');
   const stop = async () => {
     scheduler.stop(); realtime.closeAll();
     const closed = new Promise((r) => server.close(r));

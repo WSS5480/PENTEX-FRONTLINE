@@ -126,3 +126,13 @@ test('public SMS terms and privacy pages need no login', async () => {
   const priv = await (await fetch(h.getBase() + '/privacy')).text();
   assert.match(priv, /not sold or shared with third parties or affiliates for marketing/);
 });
+
+test('login codes are never stored in the SMS outbox (even in DEMO mode)', async () => {
+  const c = h.client();
+  const r = await c.post('/api/auth/request', { phone: fx.users.staff4.phone }, { 'X-Forwarded-For': '1.1.9.1' });
+  assert.equal(r.status, 200);
+  const row = await h.db.one('SELECT body FROM sms_outbox WHERE to_phone=$1 ORDER BY id DESC LIMIT 1', [fx.users.staff4.phone]);
+  assert.ok(row, 'outbox row written');
+  assert.ok(!row.body.includes(r.data.demoCode), 'code redacted');
+  assert.match(row.body, /\*{6}/);
+});

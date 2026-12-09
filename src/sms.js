@@ -28,7 +28,7 @@ async function twilioSend(to, body) {
  * opts.transactional = true for login codes (sent even if the user has not consented to
  * program texts; still blocked by carrier-level STOP).
  */
-async function sendSms({ userId = null, to, body, transactional = false }) {
+async function sendSms({ userId = null, to, body, transactional = false, logBody = null }) {
   if (!to) return { status: 'skipped', reason: 'no_phone' };
   if (!transactional && userId) {
     const u = await db.one('SELECT sms_opt_out, consent_sms, active FROM users WHERE id=$1', [userId]);
@@ -37,16 +37,23 @@ async function sendSms({ userId = null, to, body, transactional = false }) {
     }
   }
   body = String(body).slice(0, 640);
+  // What we keep in the outbox. Login codes pass a redacted logBody so codes never sit in the database.
+  const stored = String(logBody ?? body).slice(0, 640);
   if (config.demo) {
-    await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status) VALUES($1,$2,$3,$4)', [userId, to, body, 'demo']);
+    await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status) VALUES($1,$2,$3,$4)', [userId, to, stored, 'demo']);
     return { status: 'demo' };
+  }
+  if (!config.twilioConfigured) {
+    // Texting not set up yet (no Twilio, no DEMO_MODE): nothing is sent.
+    await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,error) VALUES($1,$2,$3,$4,$5)', [userId, to, stored, 'skipped', 'texting not set up']);
+    return { status: 'skipped', reason: 'not_configured' };
   }
   try {
     const sid = await twilioSend(to, body);
-    await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,provider_id) VALUES($1,$2,$3,$4,$5)', [userId, to, body, 'sent', sid]);
+    await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,provider_id) VALUES($1,$2,$3,$4,$5)', [userId, to, stored, 'sent', sid]);
     return { status: 'sent', sid };
   } catch (e) {
-    await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,error) VALUES($1,$2,$3,$4,$5)', [userId, to, body, 'failed', e.message.slice(0, 500)]);
+    await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,error) VALUES($1,$2,$3,$4,$5)', [userId, to, stored, 'failed', e.message.slice(0, 500)]);
     console.error('[sms] send failed', e.message);
     return { status: 'failed', error: e.message };
   }

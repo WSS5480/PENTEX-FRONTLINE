@@ -231,7 +231,7 @@ export async function settings(el) {
   const row = (k, ok, val) => `<div class="kv-row"><span class="grow">${esc(t('set.' + k))}</span><span class="${ok ? 'ok' : 'warn'}">${esc(val !== undefined ? val : ok ? t('set.yes') : t('set.no'))}</span></div>`;
   el.innerHTML = header(t('admin.settings'), { back: '#/admin' }) + `<div class="pad">
     <section class="card"><h2>${esc(t('set.status'))}</h2>
-      ${row('mode', !st.demo, st.demo ? t('set.demo') : t('set.live'))}${row('public_url', st.public_url !== '(not set)', st.public_url)}${row('twilio', st.twilio)}
+      ${row('mode', st.twilio, st.demo ? t('set.demo') : st.twilio ? t('set.live') : t('set.not_ready'))}${row('public_url', st.public_url !== '(not set)', st.public_url)}${row('twilio', st.twilio)}
       ${row('vapid', st.vapid_env)}${row('session', st.session_secret_env)}${row('api_key', st.api_key)}${row('export_key', st.export_key)}
       ${row('domo', st.domo)}${row('domo_roster', st.domo_roster)}${row('domo_tiers', st.domo_tiers)}${row('media', true, st.media_dir)}
     </section>

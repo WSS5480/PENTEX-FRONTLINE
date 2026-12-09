@@ -208,7 +208,7 @@ module.exports = (r) => {
     pilot_region_id: await db.getSetting('pilot_region_id', ''),
     legal_contact: await db.getSetting('legal_contact', ''),
     status: {
-      demo: config.demo, public_url: config.publicUrl || '(not set)', twilio: !config.demo, domo: domo.configured(),
+      demo: config.demo, public_url: config.publicUrl || '(not set)', twilio: config.twilioConfigured, sms_ready: config.smsReady, domo: domo.configured(),
       domo_roster: !!config.domo.rosterDatasetId, domo_tiers: !!config.domo.tierDatasetId,
       vapid_env: !!(config.vapid.publicKey && config.vapid.privateKey), api_key: !!config.apiKey, export_key: !!config.exportKey,
       session_secret_env: !!config.sessionSecret, media_dir: config.mediaDir,
