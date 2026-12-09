@@ -128,12 +128,12 @@ module.exports = (r) => {
     const pct = duration ? Math.min(100, Math.round((pos / duration) * 1000) / 10) : 0;
     const row = await db.one(
       `INSERT INTO video_views(video_id,user_id,seconds_watched,max_position,pct,completed_at,updated_at)
-       VALUES($1,$2,$3,$4,$5, CASE WHEN $5 >= 90 THEN now() END, now())
+       VALUES($1,$2,$3::numeric,$4::numeric,$5::numeric, CASE WHEN $5::numeric >= 90 THEN now() END, now())
        ON CONFLICT (video_id,user_id) DO UPDATE SET
-         seconds_watched = video_views.seconds_watched + $3,
-         max_position = GREATEST(video_views.max_position, $4),
-         pct = GREATEST(video_views.pct, $5),
-         completed_at = COALESCE(video_views.completed_at, CASE WHEN GREATEST(video_views.pct, $5) >= 90 THEN now() END),
+         seconds_watched = video_views.seconds_watched + $3::numeric,
+         max_position = GREATEST(video_views.max_position, $4::numeric),
+         pct = GREATEST(video_views.pct, $5::numeric),
+         completed_at = COALESCE(video_views.completed_at, CASE WHEN GREATEST(video_views.pct, $5::numeric) >= 90 THEN now() END),
          updated_at = now()
        RETURNING pct, completed_at, seconds_watched`, [id, ctx.user.id, delta, pos, pct]);
     return { pct: row.pct, completed: !!row.completed_at, seconds_watched: row.seconds_watched };

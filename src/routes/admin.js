@@ -41,6 +41,12 @@ module.exports = (r) => {
     return { users: rows };
   }, ADMIN);
 
+  r.get('/api/admin/users/:id', async (ctx) => {
+    const u = await db.one(`SELECT id, name, phone, role, active, is_approver, store_id, region_id, sms_opt_out, consent_sms, consent_at, last_login_at, booking_link FROM users WHERE id=$1`, [intParam(ctx.params.id)]);
+    if (!u) throw new HttpError(404, 'not_found');
+    return { user: u };
+  }, ADMIN);
+
   async function saveUser(ctx, id) {
     const b = await ctx.body();
     const name = String(b.name || '').trim().slice(0, 120);
@@ -200,6 +206,7 @@ module.exports = (r) => {
     consent_text: await db.getSetting('consent_text', ''),
     tier_csv_url: await db.getSetting('tier_csv_url', ''),
     pilot_region_id: await db.getSetting('pilot_region_id', ''),
+    legal_contact: await db.getSetting('legal_contact', ''),
     status: {
       demo: config.demo, public_url: config.publicUrl || '(not set)', twilio: !config.demo, domo: domo.configured(),
       domo_roster: !!config.domo.rosterDatasetId, domo_tiers: !!config.domo.tierDatasetId,
@@ -219,6 +226,7 @@ module.exports = (r) => {
       if (u && !/^https:\/\//i.test(u)) throw new HttpError(400, 'bad_link');
       await db.setSetting('tier_csv_url', u);
     }
+    if (b.legal_contact != null) await db.setSetting('legal_contact', String(b.legal_contact).trim().slice(0, 1000));
     if (b.pilot_region_id != null) await db.setSetting('pilot_region_id', b.pilot_region_id ? String(Number(b.pilot_region_id)) : '');
     await audit(ctx.user, 'settings_update', Object.keys(b));
     return { ok: true };

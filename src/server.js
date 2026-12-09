@@ -13,6 +13,7 @@ const realtime = require('./realtime');
 const { Router, HttpError, json, send, readJson, clientIp } = require('./http');
 const { normalizePhone } = require('./util');
 const i18n = require('./i18n');
+const legal = require('./legal');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const STATIC_TYPES = {
@@ -87,6 +88,10 @@ function createHandler(router) {
     try {
       if (pathname === '/healthz') return json(res, 200, { ok: true, demo: config.demo });
       if (pathname === '/i18n.js') return serveI18n(res);
+      if (pathname === '/sms-terms' || pathname === '/privacy') {
+        const html = pathname === '/privacy' ? await legal.privacy() : await legal.smsTerms();
+        return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...SECURITY_HEADERS });
+      }
       if (pathname.startsWith('/api/') || pathname.startsWith('/media/')) {
         const m = router.match(req.method, pathname);
         if (!m) throw new HttpError(404, 'not_found');

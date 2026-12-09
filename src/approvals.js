@@ -23,4 +23,6 @@ async function notifyApprovers() {
   }
 }
 
-module.exports = { notifyApproversSoon, notifyApprovers };
+function cancel() { if (timer) clearTimeout(timer); timer = null; }
+
+module.exports = { notifyApproversSoon, notifyApprovers, cancel };
