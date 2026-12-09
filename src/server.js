@@ -138,6 +138,10 @@ async function init() {
     }
   }
   await org.syncGroups();
+  // A crash mid-delivery leaves a post in 'sending'. Put it back in the queue; post_recipients makes
+  // re-delivery skip everyone who already got it.
+  const stuck = await db.query(`UPDATE posts SET status='scheduled' WHERE status='sending'`);
+  if (stuck.rowCount) console.warn(`[boot] re-queued ${stuck.rowCount} post(s) left in 'sending' by a restart`);
 }
 
 async function start({ port = config.port, runScheduler = true } = {}) {

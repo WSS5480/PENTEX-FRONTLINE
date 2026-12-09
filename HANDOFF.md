@@ -140,6 +140,9 @@ https://YOUR-RENDER-URL/api/twilio/inbound
 
 A job runs if today is its day and the time has passed (catch-up after a restart the same day).
 Admin > Automations: on/off, mode, templates, Run now (force re-run asks first), pilot region.
+Run now claims the same day key as the scheduler, so a manual run and the scheduled run never both send.
+Tier import (Mon 5:30) keeps retrying every 10 min (also on fetch errors) until THIS week's rows are in;
+the Monday jobs retry each minute until then. On boot, posts left in `sending` by a crash are re-queued.
 
 ### Privacy rules enforced on the server
 - Bottom-10 status is visible only to that store's manager, its RM, and exec/admin. Staff never get the
@@ -184,6 +187,8 @@ Added during the build:
 - 2026-12-09 - (review) `stores.manager_user_id` / `regions.rm_user_id` are kept in step with role/store/region/active on every admin edit and roster import (`roster.applyLeadership`), automations only address an active user who still holds the manager/RM role, and a region's RM must be an active RM. Reason: a demoted manager or moved RM kept receiving private bottom-10 alerts.
 - 2026-12-09 - (review) Posts/videos may only attach media the author uploaded (leaders excepted). Reason: a manager could attach another person's chat photo id to their own post and then open it.
 - 2026-12-09 - (review) Approving a draft without picking a new time keeps the author's scheduled send time (was: sent immediately).
+- 2026-12-09 - (review) Run now uses the scheduler's own day key (was `manual:<date>`). Reason: Run now at 7 AM + the 8 AM scheduled run sent every bottom-10 alert twice.
+- 2026-12-09 - (review) Tier import retries until this week's file is in. Reason: plan has Domo writing the file Mon 6 AM but the import ran once at 5:30, so every Monday automation would silently wait all day.
 - 2026-12-09 - Video completion = furthest position >= 90% of duration; seconds watched only counts real playback (seeks ignored, max 30 s per beacon). Duration from ffprobe, else learned from the player.
 
 ## 6. Change log
@@ -191,6 +196,7 @@ Added during the build:
 - 2026-12-09 - v1 built: all 15 SPEC features, public SMS terms/privacy pages, demo seed, render.yaml, 63 tests, Playwright QA screenshots (`screenshots/`).
 - 2026-12-09 - Review fix: DEMO mode only with `DEMO_MODE=1`; no-Twilio mode refuses codes except ADMIN_PHONE (server log); login codes redacted in outbox; Twilio webhook refuses unsigned requests; admin status shows "Texting not set up yet". Tests: `test/no_sms_mode.test.js`.
 - 2026-12-09 - Review fix: media IDOR via post image id; bottom-10 inference by staff (middle tier/rank hidden too); stale manager/RM pointers leaking private alerts; approval kept author's send time; bad `week`/`since`/`before` query values return 400 not 500. Tests: `test/review_security.test.js`.
+- 2026-12-09 - Review fix: Run now / scheduled double-send; tier import retry until this week lands; posts stuck in `sending` re-queued on boot; DST tests. Tests: `test/review_scheduler.test.js`.
 - 2026-12-09 - QA fixes: app shell missing after phone login (login screen reused `#view`); chat composer hidden behind tab bar; `[hidden]` overridden by flex; progress beacon SQL type error; stale async views overwriting newer screens (each route now renders into a fresh container); personal-note texts kept `{first_name}`.
 
 ## 7. Open items

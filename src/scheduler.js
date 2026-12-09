@@ -33,7 +33,7 @@ async function runJob(def, period, now) {
   try {
     const result = await def.run(now);
     // No tier data yet: release the claim so later ticks today retry once the file lands.
-    if (result && (result.skipped === 'no_tier_data' || result.skipped === 'no_source')) {
+    if (result && result.skipped === 'no_tier_data') {
       await db.query('DELETE FROM job_runs WHERE job_key=$1 AND period_key=$2', [def.job, period]);
       return { retry: true, result };
     }
@@ -59,11 +59,14 @@ async function tick(now = new Date()) {
   return out;
 }
 
-/** Admin "Run now". force=true re-runs even if it already ran for today's period. */
+/**
+ * Admin "Run now". Uses the SAME period key as the scheduler (today's Chicago date), so a manual run and
+ * the scheduled run never both send on the same day. force=true re-runs even if it already ran today.
+ */
 async function runNow(jobName, { force = false, now = new Date() } = {}) {
   const def = JOBS.find((j) => j.job === jobName);
   if (!def) throw new Error('unknown job');
-  const period = 'manual:' + chicagoParts(now).date;
+  const period = chicagoParts(now).date;
   if (force) await db.query('DELETE FROM job_runs WHERE job_key=$1 AND period_key=$2', [def.job, period]);
   return runJob(def, period, now);
 }

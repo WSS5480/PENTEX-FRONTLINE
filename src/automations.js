@@ -305,16 +305,32 @@ async function runViewRateReport(now) {
   return { reports: (toms.length ? 1 : 0) + rms.length };
 }
 
-async function runTierImport() {
+// Plan: Domo writes the tier file Monday ~6 AM; the import job starts 5:30. Until THIS week's rows are in,
+// keep retrying (claim released), at most every TIER_RETRY_MS, so the Monday automations fire once it lands.
+const TIER_RETRY_MS = 10 * 60 * 1000;
+let lastTierAttempt = 0;
+async function runTierImport(now = new Date()) {
   const auto = await get('tier_import'); if (!auto.enabled) return { skipped: 'disabled' };
+  const wk = weekStart(now);
+  if (await db.one('SELECT 1 FROM tiers WHERE week=$1 LIMIT 1', [wk])) return { already_have_week: wk };
   const url = await db.getSetting('tier_csv_url', '');
-  if (config.domo.tierDatasetId && require('./domo').configured()) return tiers.importFromDomo();
-  if (url) return tiers.importFromUrl(url);
-  return { skipped: 'no_source' };
+  const domoOn = config.domo.tierDatasetId && require('./domo').configured();
+  if (!domoOn && !url) return { skipped: 'no_source' };
+  const t = now.getTime();
+  if (lastTierAttempt && t - lastTierAttempt < TIER_RETRY_MS && t >= lastTierAttempt) return { skipped: 'no_tier_data', waiting: true };
+  lastTierAttempt = t;
+  let out;
+  try { out = domoOn ? await tiers.importFromDomo() : await tiers.importFromUrl(url); } catch (e) {
+    console.error('[tier_import] failed, will retry:', e.message);
+    return { skipped: 'no_tier_data', error: e.message };
+  }
+  if (!(await db.one('SELECT 1 FROM tiers WHERE week=$1 LIMIT 1', [wk]))) return { skipped: 'no_tier_data', imported: out.imported, weeks: out.weeks };
+  return out;
 }
+function resetTierRetry() { lastTierAttempt = 0; }
 
 module.exports = {
   AUTO_KEYS, ensureDefaults, get, makePost, approverIds, improved,
   runBottom10Alert, runDay7Recheck, runWeek3Escalation, runMiddleNudge, runMidweekPulse,
-  runFridayWins, runSaturdayRally, runPersonalNotes, runViewRateReport, runTierImport,
+  runFridayWins, runSaturdayRally, runPersonalNotes, runViewRateReport, runTierImport, resetTierRetry,
 };
