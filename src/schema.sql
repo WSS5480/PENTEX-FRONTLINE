@@ -306,3 +306,12 @@ CREATE TABLE IF NOT EXISTS audit_log (
   detail text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+
+-- ---------- Domo link (Pentex Huddle creates and sends; Frontline delivers) ----------
+ALTER TABLE users  ADD COLUMN IF NOT EXISTS ext_id text;
+ALTER TABLE users  ADD COLUMN IF NOT EXISTS title text;
+CREATE UNIQUE INDEX IF NOT EXISTS users_ext_id_uq ON users(ext_id) WHERE ext_id IS NOT NULL;
+ALTER TABLE posts  ADD COLUMN IF NOT EXISTS ext_ref text;
+CREATE UNIQUE INDEX IF NOT EXISTS posts_ext_ref_uq ON posts(ext_ref) WHERE ext_ref IS NOT NULL;
+ALTER TABLE videos ADD COLUMN IF NOT EXISTS ext_ref text;
+CREATE UNIQUE INDEX IF NOT EXISTS videos_ext_ref_uq ON videos(ext_ref) WHERE ext_ref IS NOT NULL;

@@ -24,6 +24,8 @@ const config = {
     subject: env.VAPID_SUBJECT || 'mailto:admin@example.com',
   },
   apiKey: env.API_KEY || '',
+  // Shared secret with the Domo Code Engine package "Pentex Frontline Link" (signs short-lived tokens for Pentex Huddle).
+  domoLinkKey: env.DOMO_LINK_KEY || '',
   exportKey: env.EXPORT_KEY || '',
   adminPhone: env.ADMIN_PHONE || '',
   domo: {
