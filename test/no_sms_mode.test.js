@@ -91,3 +91,10 @@ test('posts still deliver in-app; texts are skipped, not attempted', async () =>
   assert.ok(rows.length > 0);
   assert.ok(rows.every((x) => x.status === 'skipped'));
 });
+
+test('ADMIN_CODE_IN_LOG only ever logs the ADMIN_PHONE code, never another employee\'s', async () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'auth.js'), 'utf8');
+  const i = src.indexOf("ADMIN_CODE_IN_LOG === '1'");
+  assert.ok(i > 0);
+  assert.match(src.slice(i - 40, i), /isAdminPhone &&/);
+});

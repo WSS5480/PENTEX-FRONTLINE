@@ -78,6 +78,11 @@ async function requestCode(rawPhone, ip) {
     console.log(`[auth] Texting not set up: ADMIN_PHONE login code ${code} (expires in ${Math.round(config.codeTtlMs / 60000)} min)`);
     return { sent: true };
   }
+  // While the A2P campaign is in carrier review, texts can be dropped. ADMIN_CODE_IN_LOG=1 also writes the
+  // ADMIN_PHONE code to the server log (Render > Logs, visible only to the Render account owner). Admin only.
+  if (isAdminPhone && process.env.ADMIN_CODE_IN_LOG === '1') {
+    console.log(`[auth] ADMIN_CODE_IN_LOG: ADMIN_PHONE login code ${code} (expires in ${Math.round(config.codeTtlMs / 60000)} min)`);
+  }
   const body = strings.sms_login_code.replace('{code}', code);
   await sms.sendSms({ userId: user.id, to: phone, body, transactional: true, logBody: strings.sms_login_code.replace('{code}', '******') });
   return config.demo ? { sent: true, demoCode: code } : { sent: true };
