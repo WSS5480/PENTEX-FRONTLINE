@@ -2,12 +2,15 @@
 // Domo link: Pentex Huddle (a pro-code app in Domo) is where Tom creates, approves and sends.
 // Frontline is the delivery engine (texts, push, feed, video playback) and reports tracking back.
 // Auth = short-lived token minted by the Domo Code Engine package "Pentex Frontline Link", which holds DOMO_LINK_KEY:
-//   token = base64url(JSON {sub, name, scope, exp}) + "." + HMAC-SHA256(DOMO_LINK_KEY, thatBase64)
+//   token = base64url(JSON {sub, name, scope:'huddle', exp}) + "." + base64url(HMAC-SHA256(DOMO_LINK_KEY, thatBase64))
+//   exp is epoch MILLISECONDS and must be within 15 minutes of now.
 const config = require('./config');
 const { hmac, safeEqual } = require('./util');
 const { HttpError } = require('./http');
 
-const ORIGIN_RE = /^https:\/\/([a-z0-9-]+\.)+(domoapps\.[a-z0-9.-]+|domo\.com)$/i;
+// Pentex Huddle runs at https://<id>.domoapps.<cluster>.domo.com; the Domo web app itself is *.domo.com.
+const ORIGIN_RE = /^https:\/\/([a-z0-9-]+\.)+(domoapps\.[a-z0-9-]+\.domo\.com|domo\.com)$/i;
+const MAX_TTL_MS = 15 * 60 * 1000;   // tokens are minted for 10 minutes; anything longer is refused
 
 function corsHeaders(origin) {
   if (!origin || !ORIGIN_RE.test(origin)) return { Vary: 'Origin' };
@@ -32,7 +35,10 @@ function verify(req) {
   const [b, sig] = tok.split('.');
   if (!b || !sig || !safeEqual(sig, hmac(config.domoLinkKey, b))) throw new HttpError(401, 'bad_domo_token');
   let p; try { p = JSON.parse(Buffer.from(b, 'base64url').toString('utf8')); } catch { throw new HttpError(401, 'bad_domo_token'); }
-  if (!p.exp || Date.now() > Number(p.exp)) throw new HttpError(401, 'domo_token_expired');
+  const exp = Number(p.exp);
+  if (!exp || Date.now() > exp) throw new HttpError(401, 'domo_token_expired');
+  if (exp - Date.now() > MAX_TTL_MS) throw new HttpError(401, 'bad_domo_token');
+  if (p.scope !== 'huddle') throw new HttpError(403, 'bad_domo_scope');
   return { sub: String(p.sub || ''), name: String(p.name || 'Domo user').slice(0, 80), scope: String(p.scope || '') };
 }
 

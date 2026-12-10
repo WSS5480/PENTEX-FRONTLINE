@@ -11,8 +11,12 @@ const { normalizePhone } = require('../util');
 const { weekStart } = require('../time');
 const strings = require('../i18n').en;
 
-const ROLE_MAP = { 'store staff': 'staff', 'store manager': 'manager', 'regional manager': 'rm', executive: 'exec', admin: 'admin',
-  staff: 'staff', manager: 'manager', rm: 'rm', exec: 'exec' };
+// A Domo sync may only set store-level roles. Exec/admin are granted inside Frontline (Admin > People), never from Domo.
+const SYNC_ROLES = ['staff', 'manager', 'rm'];
+const ROLE_MAP = { 'store staff': 'staff', 'store manager': 'manager', 'regional manager': 'rm', 'district manager': 'rm' };
+const syncRole = (v) => { const k = String(v || '').trim().toLowerCase(); const r = ROLE_MAP[k] || roster.normRole(k); return SYNC_ROLES.includes(r) ? r : null; };
+const AUD_ROLE = { 'store staff': 'staff', 'store manager': 'manager', 'regional manager': 'rm', executive: 'exec', staff: 'staff', manager: 'manager', rm: 'rm', exec: 'exec' };
+const UPLOADS_PER_DAY = 40;
 const POST_TYPES = Object.keys(strings.post_type);
 const VIDEO_KINDS = { 'monday video': 'monday', 'skill tip': 'thursday', 'playbook clip': 'clip', 'training clip': 'clip', monday: 'monday', thursday: 'thursday', clip: 'clip' };
 
@@ -27,7 +31,7 @@ async function mapAudience(a = {}) {
   for (const n of a.stores || []) { const s = await db.one('SELECT id FROM stores WHERE number=$1', [Number(n)]); if (s) out.stores.push(s.id); }
   for (const ph of a.phones || []) { const u = await db.one('SELECT id FROM users WHERE phone=$1 AND active', [normalizePhone(ph)]); if (u) out.users.push(u.id); }
   for (const x of a.ext_ids || []) { const u = await db.one('SELECT id FROM users WHERE ext_id=$1 AND active', [String(x)]); if (u) out.users.push(u.id); }
-  out.roles = (a.roles || []).map((r) => ROLE_MAP[String(r).toLowerCase()]).filter(Boolean);
+  out.roles = (a.roles || []).map((r) => AUD_ROLE[String(r).toLowerCase()]).filter(Boolean);
   if (!out.all && !out.regions.length && !out.stores.length && !out.users.length && !out.roles.length) throw new HttpError(400, 'empty_audience');
   return out;
 }
@@ -54,31 +58,39 @@ module.exports = (r) => {
     for (const p of list) {
       const name = String(p.name || '').trim().slice(0, 120);
       const phone = normalizePhone(p.phone);
-      const role = ROLE_MAP[String(p.role || '').toLowerCase()] || 'staff';
       const extId = p.ext_id ? String(p.ext_id).slice(0, 80) : null;
       if (!name || !phone) { out.skipped++; continue; }
+      const consent = p.opt_in === true ? true : p.opt_in === false ? false : null;
+      const optDate = /^\d{4}-\d{2}-\d{2}/.test(String(p.opt_in_date || '')) ? String(p.opt_in_date).slice(0, 10) : '';
+      if (consent && !optDate) { out.errors.push({ ext_id: extId, error: 'opt-in date required' }); continue; }
+      const byExt = extId ? await db.one('SELECT id, region_id, role, ext_id, sms_opt_out FROM users WHERE ext_id=$1', [extId]) : null;
+      const byPhone = await db.one('SELECT id, region_id, role, ext_id, sms_opt_out FROM users WHERE phone=$1', [phone]);
+      // The phone only identifies the same person when it isn't already tied to a different Domo id.
+      if (!byExt && byPhone && byPhone.ext_id && byPhone.ext_id !== extId) { out.errors.push({ ext_id: extId, error: 'phone belongs to another employee' }); continue; }
+      if (byExt && byPhone && byPhone.id !== byExt.id) { out.errors.push({ ext_id: extId, error: 'phone belongs to another employee' }); continue; }
+      const existing = byExt || byPhone;
+      // Leaders managed in Frontline (exec/admin) are never changed by a Domo sync.
+      if (existing && (existing.role === 'admin' || existing.role === 'exec')) { out.skipped++; continue; }
+      const role = syncRole(p.role) || (existing ? existing.role : 'staff');
       const regionId = p.region ? await roster.ensureRegion(p.region) : null;
       let storeId = null;
       if (p.store) storeId = await roster.ensureStore(p.store, { name: p.store_name || '', state: p.state || '', regionId });
       if ((role === 'staff' || role === 'manager') && !storeId) { out.errors.push({ ext_id: extId, error: 'store required' }); continue; }
-      const consent = p.opt_in === true ? true : p.opt_in === false ? false : null;
-      const consentText = consent ? `Written opt-in form signed ${String(p.opt_in_date || '').slice(0, 10) || 'date not given'}; entered in Pentex Huddle (Domo) by ${who.name}` : null;
-      const existing = (extId && await db.one('SELECT id, region_id, phone, sms_opt_out FROM users WHERE ext_id=$1', [extId]))
-        || await db.one('SELECT id, region_id, phone, sms_opt_out FROM users WHERE phone=$1', [phone]);
+      const consentText = consent ? `Written opt-in form signed ${optDate}; entered in Pentex Huddle (Domo) by ${who.name}` : null;
       try {
         let id;
         if (existing) {
           await db.query(
-            `UPDATE users SET name=$2, phone=$3, role=CASE WHEN role='admin' THEN role ELSE $4 END, store_id=$5, region_id=COALESCE($6, region_id),
+            `UPDATE users SET name=$2, phone=$3, role=$4, store_id=$5, region_id=COALESCE($6, region_id),
                active=$7, title=COALESCE($8,title), ext_id=COALESCE($9, ext_id),
                consent_sms=COALESCE($10, consent_sms),
                consent_at=CASE WHEN $10 IS TRUE AND consent_at IS NULL THEN now() ELSE consent_at END,
-               consent_text=CASE WHEN $10 IS TRUE THEN $11 ELSE consent_text END,
+               consent_text=CASE WHEN $10 IS TRUE AND (consent_text IS NULL OR consent_sms IS NOT TRUE) THEN $11 ELSE consent_text END,
                booking_link=COALESCE(NULLIF($12,''), booking_link)
              WHERE id=$1`,
             [existing.id, name, phone, role, storeId, regionId, p.active !== false, p.title || null, extId, consent, consentText, p.booking_link || '']);
           id = existing.id; out.updated++;
-          if (existing.sms_opt_out) out.opted_out.push({ ext_id: extId, phone });
+          if (existing.sms_opt_out) out.opted_out.push({ ext_id: extId });
         } else {
           const u = await db.one(
             `INSERT INTO users(name,phone,role,store_id,region_id,active,title,ext_id,consent_sms,consent_at,consent_text,booking_link)
@@ -88,7 +100,7 @@ module.exports = (r) => {
         }
         await roster.applyLeadership(id, existing ? existing.region_id : null);
       } catch (e) {
-        if (e.code === '23505') { out.errors.push({ ext_id: extId, error: 'phone already belongs to someone else' }); continue; }
+        if (e.code === '23505') { out.errors.push({ ext_id: extId, error: 'phone belongs to another employee' }); continue; }
         throw e;
       }
     }
@@ -100,6 +112,8 @@ module.exports = (r) => {
   /** Raw video upload (body = the file). Returns {media_id}. */
   r.post('/api/domo/upload', async (ctx) => {
     const who = link.verify(ctx.req);
+    const n = await db.one(`SELECT count(*)::int AS n FROM audit_log WHERE action='domo:upload' AND created_at > now() - interval '1 day'`);
+    if (n.n >= UPLOADS_PER_DAY) throw new HttpError(429, 'too_many');
     const m = await media.saveUpload(ctx.req, null, 'video');
     await audit(who, 'upload', `${m.filename} ${m.size} bytes`);
     return { media_id: m.id, size: m.size };
@@ -119,32 +133,38 @@ module.exports = (r) => {
     if (prior) return { id: prior.id, status: prior.status, video_id: prior.video_id, duplicate: true };
     const p = b.post || {};
     const audience = await mapAudience(p.audience || { all: true });
-    let videoId = null;
-    if (b.video) {
-      const v = b.video;
-      const m = await db.one(`SELECT * FROM media WHERE id=$1 AND kind='video'`, [Number(v.media_id) || 0]);
-      if (!m) throw new HttpError(400, 'bad_media');
-      const kind = VIDEO_KINDS[String(v.kind || '').toLowerCase()] || 'other';
-      const week = /^\d{4}-\d{2}-\d{2}$/.test(v.week || '') ? weekStart(new Date(v.week + 'T12:00:00-06:00')) : weekStart();
-      const duration = (await media.probeDuration(m)) || (Number(v.duration) || null);
-      const row = await db.one(
-        `INSERT INTO videos(title,kind,week,media_id,duration_sec,ext_ref) VALUES($1,$2,$3,$4,$5,$6)
-         ON CONFLICT (ext_ref) WHERE ext_ref IS NOT NULL DO UPDATE SET title=EXCLUDED.title RETURNING id`,
-        [String(v.title || 'Video').slice(0, 200), kind, week, m.id, duration, extRef]);
-      videoId = row.id;
-    }
-    const type = POST_TYPES.includes(p.type) ? p.type : (videoId ? 'monday_video' : 'announcement');
-    const title = String(p.title || (b.video && b.video.title) || '').trim().slice(0, 200);
+    const v = b.video || null;
+    let m = null;
+    if (v) { m = await db.one(`SELECT * FROM media WHERE id=$1 AND kind='video'`, [Number(v.media_id) || 0]); if (!m) throw new HttpError(400, 'bad_media'); }
+    const type = POST_TYPES.includes(p.type) ? p.type : (v ? 'monday_video' : 'announcement');
+    const title = String(p.title || (v && v.title) || '').trim().slice(0, 200);
     const body = String(p.body || '').trim().slice(0, 5000);
-    if (!title && !body && !videoId) throw new HttpError(400, 'empty_post');
+    if (!title && !body && !v) throw new HttpError(400, 'empty_post');
     const sendAt = p.send_at ? new Date(p.send_at) : null;
     if (sendAt && isNaN(sendAt)) throw new HttpError(400, 'bad_send_at');
+    const duration = m ? ((await media.probeDuration(m)) || (Number(v.duration) || null)) : null;
     const author = (await db.one(`SELECT id FROM users WHERE active AND role='exec' AND is_approver ORDER BY id LIMIT 1`)) || {};
-    const row = await db.one(
-      `INSERT INTO posts(type,title,body,video_id,author_id,audience,must_read,private,deliver_push,deliver_sms,sms_text,status,send_at,source,ext_ref)
-       VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9,$10,'scheduled',$11,'domo',$12) RETURNING id`,
-      [type, title, body, videoId, author.id || null, JSON.stringify(audience), !!p.must_read, !!p.private, !!p.deliver_sms,
-        p.sms_text ? String(p.sms_text).slice(0, 300) : null, sendAt, extRef]);
+    let row; let videoId = null;
+    try {
+      ({ row, videoId } = await db.tx(async (t) => {
+        let vid = null;
+        if (v) {
+          const kind = VIDEO_KINDS[String(v.kind || '').toLowerCase()] || 'other';
+          const week = /^\d{4}-\d{2}-\d{2}$/.test(v.week || '') ? weekStart(new Date(v.week + 'T12:00:00-06:00')) : weekStart();
+          vid = (await t.one(`INSERT INTO videos(title,kind,week,media_id,duration_sec,ext_ref) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
+            [String(v.title || 'Video').slice(0, 200), kind, week, m.id, duration, extRef])).id;
+        }
+        const r2 = await t.one(
+          `INSERT INTO posts(type,title,body,video_id,author_id,audience,must_read,private,deliver_push,deliver_sms,sms_text,status,send_at,source,ext_ref)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9,$10,'scheduled',$11,'domo',$12) RETURNING id`,
+          [type, title, body, vid, author.id || null, JSON.stringify(audience), !!p.must_read, !!p.private, !!p.deliver_sms,
+            p.sms_text ? String(p.sms_text).slice(0, 300) : null, sendAt, extRef]);
+        return { row: r2, videoId: vid };
+      }));
+    } catch (e) {
+      if (e.code === '23505') { const d = await db.one('SELECT id, status, video_id FROM posts WHERE ext_ref=$1', [extRef]); if (d) return { id: d.id, status: d.status, video_id: d.video_id, duplicate: true }; }
+      throw e;
+    }
     await audit(who, 'publish', `${extRef} post ${row.id}`);
     if (!sendAt || sendAt <= new Date()) return { id: row.id, video_id: videoId, status: 'sent', ...(await delivery.deliverPost(row.id)) };
     return { id: row.id, video_id: videoId, status: 'scheduled', send_at: sendAt };
@@ -156,7 +176,7 @@ module.exports = (r) => {
     const since = ctx.query.get('since') ? new Date(ctx.query.get('since')) : new Date(Date.now() - 60 * 864e5);
     if (isNaN(since)) throw new HttpError(400, 'bad_since');
     const views = await db.many(
-      `SELECT v.ext_ref AS video_ref, v.title, u.ext_id, u.name, u.phone, u.role, s.number AS store, vv.pct, vv.opened_at, vv.completed_at
+      `SELECT v.ext_ref AS video_ref, v.title, u.ext_id, u.name, u.role, s.number AS store, vv.pct, vv.opened_at, vv.completed_at
          FROM video_views vv JOIN videos v ON v.id=vv.video_id JOIN users u ON u.id=vv.user_id LEFT JOIN stores s ON s.id=u.store_id
         WHERE vv.updated_at >= $1 ORDER BY vv.updated_at`, [since]);
     const huddles = await db.many(
@@ -166,8 +186,8 @@ module.exports = (r) => {
     const reads = await db.many(
       `SELECT p.ext_ref AS post_ref, u.ext_id, u.name, s.number AS store, pr.via, pr.delivered_at, pr.read_at
          FROM post_recipients pr JOIN posts p ON p.id=pr.post_id JOIN users u ON u.id=pr.user_id LEFT JOIN stores s ON s.id=u.store_id
-        WHERE p.ext_ref IS NOT NULL AND pr.delivered_at >= $1`, [since]);
-    const optedOut = await db.many(`SELECT ext_id, phone FROM users WHERE sms_opt_out`);
+        WHERE p.ext_ref IS NOT NULL AND NOT p.private AND pr.delivered_at >= $1`, [since]);
+    const optedOut = await db.many(`SELECT ext_id FROM users WHERE sms_opt_out AND ext_id IS NOT NULL`);
     return { views, huddles, reads, opted_out: optedOut };
   }, { auth: false, csrf: false });
 };

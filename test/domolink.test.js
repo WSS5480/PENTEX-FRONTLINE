@@ -7,6 +7,7 @@ const link = require('../src/domolink');
 
 let fx; let base;
 const tok = (extra = {}) => link.sign({ sub: 'tom@buddyrents.com', name: 'Tom', scope: 'huddle', exp: Date.now() + 600000, ...extra });
+const opt = { opt_in: true, opt_in_date: '2026-12-10' };
 const ORIGIN = 'https://abc123.domoapps.prod5.domo.com';
 const call = async (method, path, body, token = tok(), headers = {}) => {
   const raw = Buffer.isBuffer(body);
@@ -44,12 +45,12 @@ test('people sync: upsert by ext_id, paper opt-in sets consent, STOP is never cl
   let u = await h.db.one('SELECT * FROM users WHERE ext_id=$1', ['ee:9001']);
   assert.equal(u.consent_sms, true); assert.match(u.consent_text, /signed 2026-12-10.*Tom/);
   // phone change keeps the same person
-  await call('POST', '/api/domo/people', { people: [{ ext_id: 'ee:9001', name: 'Ana Ruiz', phone: '9565550199', role: 'Store Staff', store: 1, opt_in: true }] });
+  await call('POST', '/api/domo/people', { people: [{ ext_id: 'ee:9001', name: 'Ana Ruiz', phone: '9565550199', role: 'Store Staff', store: 1, opt_in: true, opt_in_date: '2026-12-10' }] });
   const n = await h.db.one(`SELECT count(*)::int AS n FROM users WHERE name='Ana Ruiz'`);
   assert.equal(n.n, 1);
   // employee texted STOP: a later sync must not re-enable texting
   await h.db.query('UPDATE users SET sms_opt_out=true WHERE ext_id=$1', ['ee:9001']);
-  const again = await call('POST', '/api/domo/people', { people: [{ ext_id: 'ee:9001', name: 'Ana Ruiz', phone: '9565550199', role: 'Store Staff', store: 1, opt_in: true }] });
+  const again = await call('POST', '/api/domo/people', { people: [{ ext_id: 'ee:9001', name: 'Ana Ruiz', phone: '9565550199', role: 'Store Staff', store: 1, opt_in: true, opt_in_date: '2026-12-10' }] });
   assert.equal(again.data.opted_out.length, 1);
   u = await h.db.one('SELECT sms_opt_out FROM users WHERE ext_id=$1', ['ee:9001']);
   assert.equal(u.sms_opt_out, true);
@@ -86,4 +87,58 @@ test('publish to a region by name and a store by number; bad audience rejected',
   assert.ok(sIds.includes(fx.users.staff2.id)); assert.ok(!sIds.includes(fx.users.staff3.id));
   const bad = await call('POST', '/api/domo/publish', { ext_ref: 'huddle:none', post: { title: 'x', audience: { regions: ['Nowhere'] } } });
   assert.equal(bad.status, 400);
+});
+
+test('review fixes: token scope and lifetime, origin', async () => {
+  assert.equal((await call('GET', '/api/domo/ping', null, tok({ exp: Date.now() + 3600000 }))).status, 401);
+  assert.equal((await call('GET', '/api/domo/ping', null, tok({ scope: 'other' }))).status, 403);
+  const evil = await fetch(base + '/api/domo/ping', { method: 'OPTIONS', headers: { Origin: 'https://x.domoapps.evil.com' } });
+  assert.equal(evil.status, 403);
+});
+
+test('review fixes: a shared phone never merges two employees', async () => {
+  await call('POST', '/api/domo/people', { people: [{ ext_id: 'ee:A', name: 'Person A', phone: '9565550301', role: 'Store Staff', store: 2 }] });
+  const r = await call('POST', '/api/domo/people', { people: [{ ext_id: 'ee:B', name: 'Person B', phone: '9565550301', role: 'Store Staff', store: 2 }] });
+  assert.equal(r.data.errors.length, 1);
+  const a = await h.db.one('SELECT name, ext_id FROM users WHERE ext_id=$1', ['ee:A']);
+  assert.equal(a.name, 'Person A');
+});
+
+test('review fixes: sync never creates, demotes or deactivates execs/admins', async () => {
+  await call('POST', '/api/domo/people', { people: [{ name: 'Mallory', phone: '9565550399', role: 'admin' }, { name: 'Mal Exec', phone: '9565550398', role: 'Executive', store: 1 }] });
+  const mal = await h.db.one('SELECT role FROM users WHERE phone=$1', ['+19565550399']);
+  assert.ok(!mal || mal.role !== 'admin');
+  const me = await h.db.one('SELECT role FROM users WHERE phone=$1', ['+19565550398']);
+  assert.ok(!me || me.role !== 'exec');
+  await call('POST', '/api/domo/people', { people: [{ name: 'Tom Boss', phone: fx.users.tom.phone, role: 'Executive Director', store: 1 }, { name: 'Steve Admin', phone: fx.users.admin.phone, active: false, role: 'Store Staff', store: 1 }] });
+  const tom = await h.db.one('SELECT role FROM users WHERE id=$1', [fx.users.tom.id]);
+  const adm = await h.db.one('SELECT role, active FROM users WHERE id=$1', [fx.users.admin.id]);
+  assert.equal(tom.role, 'exec'); assert.equal(adm.role, 'admin'); assert.equal(adm.active, true);
+  // RM labelled "District Manager" keeps rm
+  await call('POST', '/api/domo/people', { people: [{ name: 'Rita North', phone: fx.users.rmA.phone, role: 'District Manager', region: 'North' }] });
+  assert.equal((await h.db.one('SELECT role FROM users WHERE id=$1', [fx.users.rmA.id])).role, 'rm');
+});
+
+test('review fixes: paper opt-in needs a date and never overwrites existing consent wording', async () => {
+  const noDate = await call('POST', '/api/domo/people', { people: [{ ext_id: 'ee:C', name: 'No Date', phone: '9565550302', role: 'Store Staff', store: 2, opt_in: true }] });
+  assert.equal(noDate.data.errors[0].error, 'opt-in date required');
+  await h.db.query(`UPDATE users SET consent_text='In-app consent v2' WHERE id=$1`, [fx.users.staff2.id]);
+  await call('POST', '/api/domo/people', { people: [{ name: 'Staff 2', phone: fx.users.staff2.phone, role: 'Store Staff', store: 2, ...opt }] });
+  assert.equal((await h.db.one('SELECT consent_text FROM users WHERE id=$1', [fx.users.staff2.id])).consent_text, 'In-app consent v2');
+});
+
+test('review fixes: tracking leaves out private posts and phone numbers', async () => {
+  const r = await call('POST', '/api/domo/publish', { ext_ref: 'huddle:priv', post: { title: 'Private note', private: true, audience: { stores: [1] } } });
+  assert.equal(r.status, 200);
+  const t = await call('GET', '/api/domo/tracking');
+  assert.ok(!t.data.reads.some((x) => x.post_ref === 'huddle:priv'));
+  assert.ok(!JSON.stringify(t.data).includes('+1555'));
+});
+
+test('review fixes: a rejected publish leaves no stray video', async () => {
+  const up = await call('POST', '/api/domo/upload', fakeMp4, tok(), { 'Content-Type': 'video/mp4' });
+  const before = (await h.db.one('SELECT count(*)::int AS n FROM videos')).n;
+  const r = await call('POST', '/api/domo/publish', { ext_ref: 'huddle:bad', video: { media_id: up.data.media_id, title: 'X' }, post: { title: 'X', send_at: 'not-a-date' } });
+  assert.equal(r.status, 400);
+  assert.equal((await h.db.one('SELECT count(*)::int AS n FROM videos')).n, before);
 });
