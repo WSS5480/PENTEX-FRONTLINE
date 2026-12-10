@@ -88,8 +88,8 @@ function createHandler(router) {
     try {
       if (pathname === '/healthz') return json(res, 200, { ok: true, demo: config.demo });
       if (pathname === '/i18n.js') return serveI18n(res);
-      if (pathname === '/sms-terms' || pathname === '/privacy') {
-        const html = pathname === '/privacy' ? await legal.privacy() : await legal.smsTerms();
+      if (pathname === '/sms-terms' || pathname === '/terms' || pathname === '/privacy' || pathname === '/sms-optin') {
+        const html = pathname === '/privacy' ? await legal.privacy() : pathname === '/sms-optin' ? await legal.smsOptin() : await legal.smsTerms();
         return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...SECURITY_HEADERS });
       }
       if (pathname.startsWith('/api/') || pathname.startsWith('/media/')) {
@@ -130,7 +130,8 @@ async function init() {
   await auth.initSecret();
   await push.initPush();
   await automations.ensureDefaults();
-  if (!(await db.getSetting('consent_text'))) await db.setSetting('consent_text', i18n.en.consent_default);
+  const storedConsent = await db.getSetting('consent_text');
+  if (!storedConsent || storedConsent === i18n.en.consent_default_v1) await db.setSetting('consent_text', i18n.en.consent_default);
   if (config.adminPhone) {
     const phone = normalizePhone(config.adminPhone);
     if (phone) {

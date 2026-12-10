@@ -9,7 +9,7 @@ function frame(inner) {
       <div class="auth-card">
         <div class="brand big"><span class="logo">B</span><div><strong>${esc(t('app_name'))}</strong><br><small>${esc(t('company'))}</small></div></div>
         ${inner}
-        <footer class="legal-links"><a href="/sms-terms" target="_blank" rel="noopener">${esc(t('legal_footer.terms'))}</a> · <a href="/privacy" target="_blank" rel="noopener">${esc(t('legal_footer.privacy'))}</a></footer>
+        <footer class="legal-links"><a href="/terms" target="_blank" rel="noopener">${esc(t('legal_footer.terms'))}</a> · <a href="/privacy" target="_blank" rel="noopener">${esc(t('legal_footer.privacy'))}</a></footer>
       </div>
     </main>`;
 }

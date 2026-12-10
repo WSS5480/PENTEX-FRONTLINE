@@ -14,6 +14,10 @@ const en = {
   notif_story_used_body: 'Tom used your {category} story in the Monday video. Thank you!',
   notif_approval_waiting: '{n} message(s) waiting for your approval',
   consent_default:
+    "I agree to receive work text messages from Pentex Frontline (Pentex, LLC dba Buddy's Home Furnishings), including login codes and store updates. " +
+    'Message frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out. Consent is optional and not a condition of employment.',
+  // Wording shipped before 2026-12-10; replaced at boot if a database still holds it unchanged.
+  consent_default_v1:
     "By tapping I Agree, you agree to receive recurring work texts and app notifications from Pentex, LLC dba Buddy's Home Furnishings " +
     'at the mobile number on file, including weekly videos, store updates and reminders. Consent is not a condition of employment. ' +
     'Msg frequency varies. Msg & data rates may apply. Reply STOP to cancel, HELP for help. ' +
@@ -121,8 +125,8 @@ const en = {
 
   // ---------- public legal pages (Twilio A2P review): /sms-terms and /privacy ----------
   legal: {
-    terms_title: 'Pentex Frontline - SMS Terms',
-    privacy_title: 'Pentex Frontline - Privacy Policy',
+    terms_title: 'Terms & Conditions',
+    privacy_title: 'Privacy Policy',
     program: 'Program name: Pentex Frontline',
     sender: "Sender: Pentex, LLC dba Buddy's Home Furnishings",
     what_title: 'What messages we send',
@@ -134,7 +138,7 @@ const en = {
     ],
     who: "Who gets them: employees of Buddy's Home Furnishings who opted in to receive work texts (written opt-in and/or in-app consent).",
     freq: 'Message frequency varies, about 3-8 messages per week.',
-    rates: 'Msg & data rates may apply.',
+    rates: 'Message and data rates may apply.',
     stop: 'Reply STOP to opt out at any time. Reply START to opt back in.',
     help: 'Reply HELP for help.',
     carriers: 'Carriers are not liable for delayed or undelivered messages.',
@@ -145,12 +149,33 @@ const en = {
     privacy_points: [
       'We collect your name, mobile number, store and role from the company roster, plus your text/notification opt-in choices (wording, date, time and IP address).',
       'Your mobile number and opt-in data are used only to send you work messages and sign-in codes.',
-      'Mobile numbers and opt-in data are not sold or shared with third parties or affiliates for marketing purposes.',
+      'We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes. Mobile numbers and opt-in data are not sold or shared with third parties or affiliates for marketing purposes.',
       'We share data only with the service providers that deliver the messages and host the app (for example our SMS provider), solely to provide this service.',
       'You can opt out of texts at any time by replying STOP, or in the app under Profile.',
     ],
     default_contact: "Questions: ask your store manager, or contact Pentex, LLC dba Buddy's Home Furnishings, Attn: Pentex Frontline.",
-    updated: 'Last updated: December 9, 2026',
+    updated: 'Last updated: December 10, 2026',
+    optin_link: 'How employees sign up',
+    terms_intro: "These Terms & Conditions cover the Pentex Frontline employee app and its text message program, operated by Pentex, LLC dba Buddy's Home Furnishings (the registered brand).",
+    sms_terms_heading: 'SMS Terms',
+    optin_image: 'Image of the paper consent form',
+    optin_title: 'Pentex Frontline - How employees sign up for work texts',
+    optin_intro: "Pentex Frontline text messages go only to employees of Buddy's Home Furnishings (Pentex, LLC) who opt in. There are two ways to opt in. Consent is optional and not a condition of employment.",
+    optin_disclosure: "I agree to receive work text messages from Pentex Frontline (Pentex, LLC dba Buddy's Home Furnishings), including login codes and store updates. Message frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out.",
+    optin_app_title: '1. In the Pentex Frontline app (first sign-in)',
+    optin_app_steps: [
+      'The employee opens https://pentex-frontline.onrender.com on their phone and enters the mobile number on file with the company.',
+      'The app texts a one-time login code to that number (a login code is sent only because the employee requested it).',
+      'On first sign-in, before any other messages are sent, the employee sees the consent screen below. The text box is NOT pre-checked. The employee checks it and taps I Agree. The wording, date, time and IP address are stored.',
+      'Employees who leave the box unchecked get no work texts (they can still use the app).',
+    ],
+    optin_screen_title: 'Consent screen (as shown in the app)',
+    optin_box: 'Text me work messages (weekly video, store updates)',
+    optin_agree: 'I Agree',
+    optin_paper_title: '2. Written consent form (collected by the regional manager)',
+    optin_paper_intro: 'Regional managers collect this signed form with the employee\'s mobile number. The signed form is kept on file.',
+    optin_paper_fields: ['Employee name: ______________________', 'Store #: ________', 'Mobile number: ______________________', 'Signature: ______________________   Date: ____________'],
+    optin_after: 'After opting in, the employee receives: "Pentex Frontline: you\'re subscribed to work messages from Buddy\'s Home Furnishings. Msg frequency varies. Msg & data rates may apply. Reply HELP for help, STOP to opt out." Replying STOP at any time stops all texts.',
   },
 
   // ---------- client UI ----------

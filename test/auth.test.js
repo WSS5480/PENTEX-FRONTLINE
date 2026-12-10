@@ -115,16 +115,31 @@ test('deactivated users cannot sign in', async () => {
 });
 
 test('public SMS terms and privacy pages need no login', async () => {
-  for (const p of ['/sms-terms', '/privacy']) {
+  for (const p of ['/sms-terms', '/terms', '/privacy', '/sms-optin', '/sms-optin-form.png']) {
     const r = await fetch(h.getBase() + p);
     assert.equal(r.status, 200);
+    if (p.endsWith('.png')) { assert.equal(r.headers.get('content-type'), 'image/png'); continue; }
     const t = await r.text();
     assert.match(t, /Pentex Frontline/);
   }
+  // Twilio A2P checklist wording
+  const tc = await (await fetch(h.getBase() + '/terms')).text();
+  assert.match(tc, /<h1>Terms &amp; Conditions<\/h1>/); assert.match(tc, /<h2>SMS Terms<\/h2>/); assert.match(tc, /Message and data rates may apply/); assert.match(tc, /Pentex, LLC/);
+  const pp = await (await fetch(h.getBase() + '/privacy')).text();
+  assert.match(pp, /<h1>Privacy Policy<\/h1>/); assert.match(pp, /We do not sell or share your SMS opt-in data or personal information with third parties for marketing purposes/); assert.match(pp, /Pentex, LLC/);
   const terms = await (await fetch(h.getBase() + '/sms-terms')).text();
-  assert.match(terms, /Reply STOP/); assert.match(terms, /Msg &amp; data rates may apply/); assert.match(terms, /\/privacy/);
+  assert.match(terms, /Reply STOP/); assert.match(terms, /Message and data rates may apply/); assert.match(terms, /\/privacy/);
   const priv = await (await fetch(h.getBase() + '/privacy')).text();
   assert.match(priv, /not sold or shared with third parties or affiliates for marketing/);
+  // Public sign-up flow page for carrier review: unchecked box, same disclosure as the app, links to terms + privacy.
+  const optin = await (await fetch(h.getBase() + '/sms-optin')).text();
+  assert.match(optin, /not a condition of employment/);
+  assert.match(optin, /type="checkbox" disabled\s+style/); // shown unchecked
+  assert.doesNotMatch(optin, /<input[^>]*\schecked/);
+  assert.match(optin, /\/terms/); assert.match(optin, /\/privacy/);
+  const consent = require('../src/i18n').en.consent_default;
+  assert.doesNotMatch(consent, /DRAFT/);
+  assert.ok(consent.startsWith('I agree to receive work text messages from Pentex Frontline'));
 });
 
 test('login codes are never stored in the SMS outbox (even in DEMO mode)', async () => {

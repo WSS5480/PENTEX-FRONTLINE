@@ -27,6 +27,9 @@ test('Friday Wins defaults to needs-approval: nothing is delivered until Tom app
 
   const ok = await tom.post(`/api/approvals/${p.id}/approve`, { body: 'Edited by Tom: great week everyone!' });
   assert.equal(ok.status, 200);
+  // Friday Wins keeps its 3 PM send time (decision 2026-12-10); when approved before 3 PM it goes out at 3 PM.
+  const sendAt = (await h.db.one('SELECT send_at FROM posts WHERE id=$1', [p.id])).send_at;
+  await require('../src/delivery').sendDuePosts(new Date(new Date(sendAt).getTime() + 60000));
   const after = await h.db.one('SELECT status, body, approved_by FROM posts WHERE id=$1', [p.id]);
   assert.equal(after.status, 'sent'); assert.equal(after.body, 'Edited by Tom: great week everyone!'); assert.equal(after.approved_by, fx.users.tom.id);
   assert.ok((await staff1.get('/api/feed')).data.posts.some((x) => x.id === p.id));

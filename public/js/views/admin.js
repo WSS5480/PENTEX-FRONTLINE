@@ -238,7 +238,7 @@ export async function settings(el) {
     <form class="card stack" id="cf"><h2>${esc(t('set.consent'))}</h2><p class="muted small">${esc(t('set.consent_d'))}</p>
       <label for="ct" class="sr-only">${esc(t('set.consent'))}</label><textarea id="ct" rows="8">${esc(s.consent_text)}</textarea>
       <button class="btn primary">${esc(t('save'))}</button></form>
-    <form class="card stack" id="lf"><h2>${esc(t('set.legal'))}</h2><p class="muted small">${esc(t('set.legal_d'))} <a href="/sms-terms" target="_blank">/sms-terms</a> · <a href="/privacy" target="_blank">/privacy</a></p>
+    <form class="card stack" id="lf"><h2>${esc(t('set.legal'))}</h2><p class="muted small">${esc(t('set.legal_d'))} <a href="/terms" target="_blank">/terms</a> · <a href="/sms-optin" target="_blank">/sms-optin</a> · <a href="/privacy" target="_blank">/privacy</a></p>
       <label for="lc" class="sr-only">${esc(t('set.legal'))}</label><textarea id="lc" rows="3" placeholder="${esc(window.I18N.en.legal.default_contact)}">${esc(s.legal_contact)}</textarea>
       <button class="btn primary">${esc(t('save'))}</button></form>
   </div>`;
