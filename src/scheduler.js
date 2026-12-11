@@ -55,7 +55,8 @@ async function tick(now = new Date()) {
     if (def.dow !== p.dow || mins < def.hour * 60 + def.minute) continue;
     out[def.job] = await runJob(def, p.date, now);
   }
-  out.scheduled_posts = await delivery.sendDuePosts(now);
+  try { out.scheduled_posts = await delivery.sendDuePosts(now); } catch (e) { console.error('[scheduler] posts failed:', e.message); out.scheduled_posts = { error: e.message }; }
+  try { out.push_first_texts = await delivery.sendDueTexts(now); } catch (e) { console.error('[scheduler] push-first texts failed:', e.message); out.push_first_texts = { error: e.message }; }
   return out;
 }
 

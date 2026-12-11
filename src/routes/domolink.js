@@ -1,4 +1,6 @@
 'use strict';
+// sms_fallback_min from Domo: minutes to wait after a push before texting people who haven't opened it (0 = text right away, null = Frontline setting).
+function fallbackParam(v) { if (v === undefined || v === null || v === '') return null; const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(0, Math.min(1440, n)) : null; }
 // /api/domo/* — called by Pentex Huddle in Domo. See src/domolink.js for auth.
 const db = require('../db');
 const org = require('../org');
@@ -155,10 +157,10 @@ module.exports = (r) => {
             [String(v.title || 'Video').slice(0, 200), kind, week, m.id, duration, extRef])).id;
         }
         const r2 = await t.one(
-          `INSERT INTO posts(type,title,body,video_id,author_id,audience,must_read,private,deliver_push,deliver_sms,sms_text,status,send_at,source,ext_ref)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9,$10,'scheduled',$11,'domo',$12) RETURNING id`,
+          `INSERT INTO posts(type,title,body,video_id,author_id,audience,must_read,private,deliver_push,deliver_sms,sms_text,status,send_at,source,ext_ref,sms_fallback_min)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,true,$9,$10,'scheduled',$11,'domo',$12,$13) RETURNING id`,
           [type, title, body, vid, author.id || null, JSON.stringify(audience), !!p.must_read, !!p.private, !!p.deliver_sms,
-            p.sms_text ? String(p.sms_text).slice(0, 300) : null, sendAt, extRef]);
+            p.sms_text ? String(p.sms_text).slice(0, 300) : null, sendAt, extRef, fallbackParam(p.sms_fallback_min)]);
         return { row: r2, videoId: vid };
       }));
     } catch (e) {

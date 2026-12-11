@@ -315,3 +315,10 @@ ALTER TABLE posts  ADD COLUMN IF NOT EXISTS ext_ref text;
 CREATE UNIQUE INDEX IF NOT EXISTS posts_ext_ref_uq ON posts(ext_ref) WHERE ext_ref IS NOT NULL;
 ALTER TABLE videos ADD COLUMN IF NOT EXISTS ext_ref text;
 CREATE UNIQUE INDEX IF NOT EXISTS videos_ext_ref_uq ON videos(ext_ref) WHERE ext_ref IS NOT NULL;
+
+-- Push first, text second (Dec 11 2026): a push that got through schedules the text for later; it is sent only if the person hasn't opened the post/video.
+ALTER TABLE post_recipients ADD COLUMN IF NOT EXISTS sms_due_at timestamptz;
+ALTER TABLE post_recipients ADD COLUMN IF NOT EXISTS sms_sent_at timestamptz;
+ALTER TABLE posts ADD COLUMN IF NOT EXISTS sms_fallback_min int;
+ALTER TABLE post_recipients ADD COLUMN IF NOT EXISTS sms_tries int NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS post_recipients_sms_due_idx ON post_recipients(sms_due_at) WHERE sms_due_at IS NOT NULL AND sms_sent_at IS NULL;

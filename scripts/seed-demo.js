@@ -38,6 +38,9 @@ const phone = (area) => `+1${area}555${String(phoneSeq++).padStart(4, '0')}`;
 const personName = () => `${pickOne(FIRST)} ${pickOne(LAST)}`;
 
 function makeVideo(file, label, seconds, freq) {
+  // A friendlier sample clip for sales demos: scripts/demo-video.mp4 (Bella-narrated card), used when present.
+  const sample = path.join(__dirname, 'demo-video.mp4');
+  if (fs.existsSync(sample)) { fs.copyFileSync(sample, file); return file; }
   const base = ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=640x360:rate=24:duration=${seconds}`, '-f', 'lavfi', '-i', `sine=frequency=${freq}:duration=${seconds}`];
   const enc = ['-c:v', 'libx264', '-preset', 'veryfast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-shortest', '-movflags', '+faststart', file];
   try {

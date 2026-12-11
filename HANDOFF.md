@@ -243,3 +243,12 @@ Added during the build:
 4. Sign in with your phone (`ADMIN_PHONE`), Admin > Roster import > upload the people CSV.
 5. Admin > Tiers: upload this week's tier CSV (or set the Domo/CSV URL).
 6. Admin > Automations: set Pilot region = San Antonio for the 2-week pilot.
+
+## 2026-12-11 — Push first, text second
+- Decision (Steve, Dec 11 2026, to cut Twilio cost): a post sent by push AND text pushes right away; people whose push got through are texted only if they haven't opened the post (must-read = acknowledged) or started its video after N minutes.
+- N = posts.sms_fallback_min (Huddle sends its Settings value, default 60) → else setting `sms_fallback_min` → else 60 for Domo posts, 0 (old push+text together) for everything else.
+- Quiet hours: a delayed text never goes 9pm–8am Chicago; it waits for 8am.
+- post_recipients: sms_due_at, sms_sent_at (claim = never double-text), sms_tries (Twilio failures retried every 10 min, max 3). sendDueTexts runs every scheduler tick, 500 per tick.
+- sendDuePosts: one failing post no longer blocks the rest; tick steps wrapped. sms.sendSms reports 'sent' once Twilio accepts even if logging fails.
+- Independent review (2 passes): 8 + 2 findings, all fixed; reviewer made no changes. Tests 115/115 (test/push_first.test.js).
+- Demo seed: scripts/demo-video.mp4 (Bella sample) used for demo videos when present.

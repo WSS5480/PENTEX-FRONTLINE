@@ -48,15 +48,18 @@ async function sendSms({ userId = null, to, body, transactional = false, logBody
     await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,error) VALUES($1,$2,$3,$4,$5)', [userId, to, stored, 'skipped', 'texting not set up']);
     return { status: 'skipped', reason: 'not_configured' };
   }
+  let sid = null;
   try {
-    const sid = await twilioSend(to, body);
-    await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,provider_id) VALUES($1,$2,$3,$4,$5)', [userId, to, stored, 'sent', sid]);
-    return { status: 'sent', sid };
+    sid = await twilioSend(to, body);
   } catch (e) {
     await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,error) VALUES($1,$2,$3,$4,$5)', [userId, to, stored, 'failed', e.message.slice(0, 500)]);
     console.error('[sms] send failed', e.message);
     return { status: 'failed', error: e.message };
   }
+  // Twilio accepted it: it's sent, even if logging it fails (a 'failed' here would make a retry text the person twice).
+  await db.query('INSERT INTO sms_outbox(user_id,to_phone,body,status,provider_id) VALUES($1,$2,$3,$4,$5)', [userId, to, stored, 'sent', sid])
+    .catch((e) => console.error('[sms] sent but not logged', e.message));
+  return { status: 'sent', sid };
 }
 
 /**
