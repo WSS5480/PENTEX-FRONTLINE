@@ -71,3 +71,37 @@ test('progress, completion and must-read acknowledgement come back to Domo', asy
   assert.ok(!JSON.stringify(ev.data).match(/\+1\d{10}/), 'no phone numbers');
   assert.equal((await sameOrigin(`/api/w/${wl(id).slice(0, -2)}xx/ack`)).status, 404);
 });
+
+test('claim: each person once per item (no double texts), failed sends retry up to 3 tries, short links work', async () => {
+  const id = (await domo('POST', '/api/domo/items', { ref: 'huddle:msg:claim', kind: 'message', title: 'Claim test', body: 'Hi' })).data.id;
+  const ppl = [{ p: 'ee:1', n: 'Ana' }, { p: 'ee:2', n: 'Bo' }];
+  const a = await domo('POST', '/api/domo/claim', { item_id: id, people: ppl });
+  const b = await domo('POST', '/api/domo/claim', { item_id: id, people: ppl });   // a second sender at the same time
+  assert.equal(a.data.claimed.length, 2); assert.equal(b.data.claimed.length, 0, 'nobody claimed twice');
+  const code = a.data.claimed.find((c) => c.p === 'ee:1').code;
+  assert.match(code, /^[A-Za-z0-9]{10}$/);
+  const page = await fetch(base + '/w/' + code); const html = await page.text();
+  assert.equal(page.status, 200); assert.match(html, /Hi Ana/);
+  assert.equal((await fetch(base + '/w/AAAAAAAAAA')).status, 404);
+  assert.equal((await fetch(base + '/w/%E0%A4%A')).status, 404, 'malformed link is a 404, not a crash');
+  await domo('POST', '/api/domo/sent', { item_id: id, results: [{ p: 'ee:1', status: 'sent' }, { p: 'ee:2', status: 'failed' }] });
+  const c = await domo('POST', '/api/domo/claim', { item_id: id, people: ppl });
+  assert.deepEqual(c.data.claimed.map((x) => x.p), ['ee:2'], 'only the failed one is retried');
+  await domo('POST', '/api/domo/sent', { item_id: id, results: [{ p: 'ee:2', status: 'failed' }] });
+  assert.equal((await domo('POST', '/api/domo/claim', { item_id: id, people: ppl })).data.claimed.length, 1, 'third try');
+  await domo('POST', '/api/domo/sent', { item_id: id, results: [{ p: 'ee:2', status: 'failed' }] });
+  assert.equal((await domo('POST', '/api/domo/claim', { item_id: id, people: ppl })).data.claimed.length, 0, 'gives up after 3');
+  const st = await domo('GET', '/api/domo/item-status?ref=huddle:msg:claim');
+  assert.equal(st.data.counts.sent, 1); assert.equal(st.data.counts.failed, 1);
+});
+
+test('opening the page alone (link preview) is not counted; the page script reports the open', async () => {
+  const id = (await domo('POST', '/api/domo/items', { ref: 'huddle:msg:preview', kind: 'message', title: 'Preview test' })).data.id;
+  const code = (await domo('POST', '/api/domo/claim', { item_id: id, people: [{ p: 'ee:9', n: 'Cy' }] })).data.claimed[0].code;
+  await fetch(base + '/w/' + code);
+  let ev = await domo('GET', '/api/domo/watch-events?since=2000-01-01T00:00:00Z');
+  assert.ok(!ev.data.events.some((e) => e.ref === 'huddle:msg:preview'), 'a bare GET is not an open');
+  await sameOrigin(`/api/w/${code}/open`);
+  ev = await domo('GET', '/api/domo/watch-events?since=2000-01-01T00:00:00Z');
+  assert.ok(ev.data.events.some((e) => e.ref === 'huddle:msg:preview' && e.person === 'ee:9'));
+});

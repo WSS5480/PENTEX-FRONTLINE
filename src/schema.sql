@@ -346,3 +346,17 @@ CREATE TABLE IF NOT EXISTS watch_events (
   PRIMARY KEY (item_id, person)
 );
 CREATE INDEX IF NOT EXISTS watch_events_updated_idx ON watch_events(updated_at);
+-- Per-person send log + short link codes (review fixes, Dec 11 2026): a person is claimed once per item, so a retry
+-- or two admins sending at once can never text anyone twice; links are /w/<10-char code> instead of a long token.
+CREATE TABLE IF NOT EXISTS watch_links (
+  code text PRIMARY KEY,
+  item_id int NOT NULL REFERENCES watch_items(id) ON DELETE CASCADE,
+  person text NOT NULL,
+  name text NOT NULL DEFAULT '',
+  status text NOT NULL DEFAULT 'claimed' CHECK (status IN ('claimed','sent','stopped','failed','bad_number')),
+  tries int NOT NULL DEFAULT 1,
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (item_id, person)
+);

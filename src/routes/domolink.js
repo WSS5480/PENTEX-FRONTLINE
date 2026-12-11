@@ -1,4 +1,5 @@
 'use strict';
+const crypto = require('crypto');
 // sms_fallback_min from Domo: minutes to wait after a push before texting people who haven't opened it (0 = text right away, null = Frontline setting).
 function fallbackParam(v) { if (v === undefined || v === null || v === '') return null; const n = Math.round(Number(v)); return Number.isFinite(n) ? Math.max(0, Math.min(1440, n)) : null; }
 // /api/domo/* — called by Pentex Huddle in Domo. See src/domolink.js for auth.
@@ -136,12 +137,63 @@ module.exports = (r) => {
     return { id: row.id };
   }, { auth: false, csrf: false });
 
+  /**
+   * Claim people for an item before texting them. Each person is claimed once per item (a 'failed' send may be
+   * re-claimed, up to 3 tries), so retries and two senders at once never double-text. Returns a short link code per
+   * newly claimed person. body: {item_id, days?, people:[{p, n}]}
+   */
+  r.post('/api/domo/claim', async (ctx) => {
+    link.verify(ctx.req);
+    const b = await ctx.body();
+    const itemId = Number(b.item_id) || 0;
+    if (!(await db.one('SELECT id FROM watch_items WHERE id=$1', [itemId]))) throw new HttpError(400, 'bad_item');
+    const days = Math.max(1, Math.min(45, Number(b.days) || 30));
+    const people = (Array.isArray(b.people) ? b.people : []).slice(0, 500);
+    const claimed = [];
+    for (const x of people) {
+      const person = String(x.p || '').slice(0, 80); if (!person) continue;
+      const code = crypto.randomBytes(8).toString('base64').replace(/[^A-Za-z0-9]/g, '').padEnd(10, 'x').slice(0, 10);
+      const row = await db.one(
+        `INSERT INTO watch_links(code, item_id, person, name, expires_at) VALUES($1,$2,$3,$4, now() + make_interval(days => $5))
+         ON CONFLICT (item_id, person) DO UPDATE SET status='claimed', tries=watch_links.tries+1, updated_at=now()
+           WHERE watch_links.status='failed' AND watch_links.tries < 3
+         RETURNING code`, [code, itemId, person, String(x.n || '').slice(0, 30), days]);
+      if (row) claimed.push({ p: person, code: row.code });
+    }
+    return { claimed };
+  }, { auth: false, csrf: false });
+
+  /** Record what Twilio said for each claimed person. body: {item_id, results:[{p, status}]} */
+  r.post('/api/domo/sent', async (ctx) => {
+    link.verify(ctx.req);
+    const b = await ctx.body(); const itemId = Number(b.item_id) || 0;
+    const ok = ['sent', 'stopped', 'failed', 'bad_number'];
+    let n = 0;
+    for (const x of (Array.isArray(b.results) ? b.results : []).slice(0, 500)) {
+      if (!ok.includes(x.status)) continue;
+      const r2 = await db.query(`UPDATE watch_links SET status=$3, updated_at=now() WHERE item_id=$1 AND person=$2 AND status IN ('claimed','failed')`, [itemId, String(x.p || ''), x.status]);
+      n += r2.rowCount || 0;
+    }
+    return { updated: n };
+  }, { auth: false, csrf: false });
+
+  /** Send status for an item: counts, people still 'claimed' (a send that stopped part-way), STOP list. */
+  r.get('/api/domo/item-status', async (ctx) => {
+    link.verify(ctx.req);
+    const ref = String(ctx.query.get('ref') || '');
+    const it = await db.one('SELECT id FROM watch_items WHERE ref=$1', [ref]);
+    if (!it) return { found: false };
+    const rows = await db.many(`SELECT status, count(*)::int AS n FROM watch_links WHERE item_id=$1 GROUP BY status`, [it.id]);
+    const stuck = await db.many(`SELECT person FROM watch_links WHERE item_id=$1 AND status='claimed' AND updated_at < now() - interval '10 minutes'`, [it.id]);
+    return { found: true, id: it.id, counts: Object.fromEntries(rows.map((r) => [r.status, r.n])), stuck: stuck.map((r) => r.person) };
+  }, { auth: false });
+
   /** What people did with their links since a time: opened, seconds watched, completed, acknowledged. No phone numbers. */
   r.get('/api/domo/watch-events', async (ctx) => {
     link.verify(ctx.req);
     const since = ctx.query.get('since'); const d = since ? new Date(since) : new Date(0);
     const rows = await db.many(`SELECT i.ref, e.person, e.opened_at, e.seconds, e.duration, e.completed, e.acked_at, e.updated_at
-      FROM watch_events e JOIN watch_items i ON i.id=e.item_id WHERE e.updated_at > $1 ORDER BY e.updated_at LIMIT 5000`, [isNaN(d) ? new Date(0) : d]);
+      FROM watch_events e JOIN watch_items i ON i.id=e.item_id WHERE e.updated_at > $1 ORDER BY e.updated_at DESC LIMIT 5000`, [isNaN(d) ? new Date(0) : d]);
     return { events: rows, now: new Date().toISOString() };
   }, { auth: false });
 

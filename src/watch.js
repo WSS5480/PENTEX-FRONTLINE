@@ -42,14 +42,25 @@ button{font-size:17px;font-weight:700;padding:12px 18px;border-radius:10px;borde
 <body><header><i></i>Buddy's Huddle</header><main>${inner}</main></body></html>`;
 }
 
+/** A link is a short code (/w/AbC123xyz0) or, for older links, a signed token. Returns {i, p, n}. */
+async function resolve(tok) {
+  const t = String(tok || '');
+  if (/^[A-Za-z0-9]{10}$/.test(t)) {
+    const l = await db.one('SELECT item_id, person, name, expires_at FROM watch_links WHERE code=$1', [t]);
+    if (!l) throw new HttpError(404, 'link_not_found');
+    if (new Date(l.expires_at) < new Date()) throw new HttpError(410, 'link_expired');
+    return { i: l.item_id, p: l.person, n: l.name };
+  }
+  return verify(t);
+}
+
 async function renderPage(res, tok) {
   let p, item;
-  try { p = verify(tok); item = await db.one('SELECT * FROM watch_items WHERE id=$1', [p.i]); if (!item) throw new HttpError(404, 'link_not_found'); }
+  try { p = await resolve(tok); item = await db.one('SELECT * FROM watch_items WHERE id=$1', [p.i]); if (!item) throw new HttpError(404, 'link_not_found'); }
   catch (e) {
     const msg = e.status === 410 ? 'This link has expired. Ask your manager for the latest video.' : 'This link is not valid.';
     return send(res, e.status === 410 ? 410 : 404, page('Link', `<div class="card"><h1>${msg}</h1></div>`), HEAD);
   }
-  await db.query(`INSERT INTO watch_events(item_id, person) VALUES($1,$2) ON CONFLICT (item_id, person) DO UPDATE SET updated_at=now()`, [item.id, p.p]);
   const ev = await db.one('SELECT acked_at FROM watch_events WHERE item_id=$1 AND person=$2', [item.id, p.p]);
   const hi = p.n ? `<div class="muted" style="margin:0 0 6px">Hi ${esc(p.n)} 👋</div>` : '';
   const video = item.kind === 'video' && item.media_id ? `<video id="v" controls playsinline preload="metadata" src="/api/w/${esc(tok)}/video"></video>` : '';
@@ -60,7 +71,7 @@ async function renderPage(res, tok) {
 
 module.exports = (r) => {
   r.get('/api/w/:token/video', async (ctx) => {
-    const p = verify(ctx.params.token);
+    const p = await resolve(ctx.params.token);
     const item = await db.one(`SELECT w.media_id FROM watch_items w WHERE w.id=$1 AND w.kind='video'`, [p.i]);
     const m = item && item.media_id ? await db.one(`SELECT * FROM media WHERE id=$1 AND kind='video'`, [item.media_id]) : null;
     if (!m) throw new HttpError(404, 'not_found');
@@ -68,7 +79,7 @@ module.exports = (r) => {
   }, { auth: false });
 
   r.post('/api/w/:token/progress', async (ctx) => {
-    const p = verify(ctx.params.token); const b = await ctx.body();
+    const p = await resolve(ctx.params.token); const b = await ctx.body();
     const dur = Math.max(0, Math.min(36000, Math.round(Number(b.duration) || 0)));
     const sec = Math.max(0, Math.min(dur || 36000, Math.round(Number(b.seconds) || 0)));
     await db.query(`INSERT INTO watch_events(item_id, person, seconds, duration, completed) VALUES($1,$2,$3,$4,$5)
@@ -77,8 +88,15 @@ module.exports = (r) => {
     return { ok: true };
   }, { auth: false });
 
+  // The page reports the open from the browser, so phone link previews and carrier scanners don't count as "opened".
+  r.post('/api/w/:token/open', async (ctx) => {
+    const p = await resolve(ctx.params.token);
+    await db.query(`INSERT INTO watch_events(item_id, person) VALUES($1,$2) ON CONFLICT (item_id, person) DO UPDATE SET updated_at=now()`, [p.i, p.p]);
+    return { ok: true };
+  }, { auth: false });
+
   r.post('/api/w/:token/ack', async (ctx) => {
-    const p = verify(ctx.params.token);
+    const p = await resolve(ctx.params.token);
     await db.query(`INSERT INTO watch_events(item_id, person, acked_at) VALUES($1,$2,now())
       ON CONFLICT (item_id, person) DO UPDATE SET acked_at=COALESCE(watch_events.acked_at, now()), updated_at=now()`, [p.i, p.p]);
     return { ok: true };
@@ -87,3 +105,4 @@ module.exports = (r) => {
 module.exports.sign = sign;
 module.exports.verify = verify;
 module.exports.renderPage = renderPage;
+module.exports.resolve = resolve;

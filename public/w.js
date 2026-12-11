@@ -2,6 +2,7 @@
 (function () {
   var t = document.currentScript.getAttribute('data-t'); var base = '/api/w/' + encodeURIComponent(t);
   function post(path, body) { return fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) }).catch(function () {}); }
+  post('/open');
   var v = document.getElementById('v'); var last = 0;
   if (v) {
     var report = function () { if (!v.duration || !isFinite(v.duration)) return; post('/progress', { seconds: v.currentTime, duration: v.duration }); last = Date.now(); };
