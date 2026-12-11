@@ -40,6 +40,7 @@ function buildRouter() {
   require('./routes/admin')(router);
   require('./routes/misc')(router);
   require('./routes/domolink')(router);
+  require('./watch')(router);
   return router;
 }
 
@@ -93,6 +94,7 @@ function createHandler(router) {
         const html = pathname === '/privacy' ? await legal.privacy() : pathname === '/sms-optin' ? await legal.smsOptin() : await legal.smsTerms();
         return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...SECURITY_HEADERS });
       }
+      if (pathname.startsWith('/w/') && (req.method === 'GET' || req.method === 'HEAD')) return require('./watch').renderPage(res, decodeURIComponent(pathname.slice(3)));
       if (pathname.startsWith('/api/domo/')) {
         // Pentex Huddle runs inside Domo (a *.domoapps.* origin) and calls these with a signed bearer token.
         const cors = require('./domolink').corsHeaders(req.headers.origin);

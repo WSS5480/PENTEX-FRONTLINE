@@ -112,6 +112,39 @@ module.exports = (r) => {
   }, { auth: false, csrf: false });
 
   /** Raw video upload (body = the file). Returns {media_id}. */
+  /**
+   * Watch links. Huddle registers what a link shows (idempotent on ref), then signs one link per person itself
+   * (Code Engine, same key) and texts it from Domo. body: {ref, kind:'video'|'message', title, body, media_id?, must_read?}
+   */
+  r.post('/api/domo/items', async (ctx) => {
+    const who = link.verify(ctx.req);
+    const b = await ctx.body();
+    const ref = String(b.ref || '').slice(0, 120);
+    if (!ref) throw new HttpError(400, 'ref_required');
+    const kind = b.kind === 'video' ? 'video' : 'message';
+    let mediaId = null;
+    if (kind === 'video') {
+      const m = await db.one(`SELECT id FROM media WHERE id=$1 AND kind='video'`, [Number(b.media_id) || 0]);
+      if (!m) throw new HttpError(400, 'bad_media'); mediaId = m.id;
+    }
+    const title = String(b.title || '').trim().slice(0, 200); const body = String(b.body || '').trim().slice(0, 5000);
+    if (!title && !body && !mediaId) throw new HttpError(400, 'empty');
+    const row = await db.one(`INSERT INTO watch_items(ref, kind, title, body, media_id, must_read) VALUES($1,$2,$3,$4,$5,$6)
+      ON CONFLICT (ref) DO UPDATE SET title=EXCLUDED.title, body=EXCLUDED.body, must_read=EXCLUDED.must_read,
+        media_id=COALESCE(EXCLUDED.media_id, watch_items.media_id) RETURNING id`, [ref, kind, title, body, mediaId, !!b.must_read]);
+    await audit(who, 'item', ref);
+    return { id: row.id };
+  }, { auth: false, csrf: false });
+
+  /** What people did with their links since a time: opened, seconds watched, completed, acknowledged. No phone numbers. */
+  r.get('/api/domo/watch-events', async (ctx) => {
+    link.verify(ctx.req);
+    const since = ctx.query.get('since'); const d = since ? new Date(since) : new Date(0);
+    const rows = await db.many(`SELECT i.ref, e.person, e.opened_at, e.seconds, e.duration, e.completed, e.acked_at, e.updated_at
+      FROM watch_events e JOIN watch_items i ON i.id=e.item_id WHERE e.updated_at > $1 ORDER BY e.updated_at LIMIT 5000`, [isNaN(d) ? new Date(0) : d]);
+    return { events: rows, now: new Date().toISOString() };
+  }, { auth: false });
+
   r.post('/api/domo/upload', async (ctx) => {
     const who = link.verify(ctx.req);
     const n = await db.one(`SELECT count(*)::int AS n FROM audit_log WHERE action='domo:upload' AND created_at > now() - interval '1 day'`);

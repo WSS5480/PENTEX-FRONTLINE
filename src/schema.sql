@@ -322,3 +322,27 @@ ALTER TABLE post_recipients ADD COLUMN IF NOT EXISTS sms_sent_at timestamptz;
 ALTER TABLE posts ADD COLUMN IF NOT EXISTS sms_fallback_min int;
 ALTER TABLE post_recipients ADD COLUMN IF NOT EXISTS sms_tries int NOT NULL DEFAULT 0;
 CREATE INDEX IF NOT EXISTS post_recipients_sms_due_idx ON post_recipients(sms_due_at) WHERE sms_due_at IS NOT NULL AND sms_sent_at IS NULL;
+
+-- Watch links (Dec 11 2026): Domo (Huddle) does the sending; each text carries a signed personal link to /w/<token>.
+CREATE TABLE IF NOT EXISTS watch_items (
+  id serial PRIMARY KEY,
+  ref text NOT NULL UNIQUE,                 -- Huddle's id, e.g. huddle:video:<id> / huddle:msg:<id>
+  kind text NOT NULL CHECK (kind IN ('video','message')),
+  title text NOT NULL DEFAULT '',
+  body text NOT NULL DEFAULT '',
+  media_id int REFERENCES media(id) ON DELETE SET NULL,
+  must_read boolean NOT NULL DEFAULT false,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS watch_events (
+  item_id int NOT NULL REFERENCES watch_items(id) ON DELETE CASCADE,
+  person text NOT NULL,                     -- Huddle person id (token sub)
+  opened_at timestamptz NOT NULL DEFAULT now(),
+  seconds int NOT NULL DEFAULT 0,
+  duration int NOT NULL DEFAULT 0,
+  completed boolean NOT NULL DEFAULT false,
+  acked_at timestamptz,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (item_id, person)
+);
+CREATE INDEX IF NOT EXISTS watch_events_updated_idx ON watch_events(updated_at);
