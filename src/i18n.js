@@ -124,6 +124,20 @@ const en = {
   },
 
   // ---------- public legal pages (Twilio A2P review): /sms-terms and /privacy ----------
+  // public text-alert sign-up page /join (Dec 17 2026)
+  join: {
+    title: "Buddy's work text alerts",
+    intro: "Sign up to get work texts from Buddy's Home Furnishings: Monday huddle videos, weekly results and store alerts from Pentex Huddle. It takes a minute: fill this in and we'll text you a 4-digit code to confirm your phone.",
+    name: 'Your name (first and last)', phone: 'Mobile number', store: 'Your store', store_pick: 'Pick your store (or leave blank)', role: 'Your role',
+    consent: "I agree to receive recurring work text messages from Pentex, LLC dba Buddy's Home Furnishings (Pentex Huddle / Pentex Frontline), including weekly videos, results and store alerts. Message frequency varies (about 3 per week). Msg & data rates may apply. Reply HELP for help, STOP to opt out. Consent is optional and not a condition of employment.",
+    send_code: 'Text me a code', code_title: 'Enter your code', code_intro: 'We texted a 4-digit code to the phone ending in {last4}. Type it here.', code: '4-digit code', confirm: 'Confirm', start_over: 'Wrong number? Start over',
+    done_title: "You're signed up ✓", done: "Thanks! You'll get Buddy's work texts on this phone. Reply STOP to any text to opt out, HELP for help.",
+    err_name: 'Please enter your name.', err_phone: 'Please enter a 10-digit US mobile number.', err_consent: 'Please tick the box to agree to texts.', err_busy: 'Too many tries. Please wait an hour and try again.',
+    err_code: "That code didn't match. Try again.", err_expired: 'That code expired. Please fill the form in again.',
+    code_sms: "Buddy's work texts: your sign-up code is {code}. If you didn't ask for this, ignore this text.",
+    welcome_sms: "Buddy's Huddle: you're signed up for work texts (videos, results, store alerts). Msg freq varies. Msg&data rates may apply. Reply HELP for help, STOP to opt out.",
+    terms: 'SMS terms', privacy: 'Privacy',
+  },
   legal: {
     terms_title: 'Terms & Conditions',
     privacy_title: 'Privacy Policy',

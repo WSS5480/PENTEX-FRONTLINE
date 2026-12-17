@@ -259,3 +259,12 @@ Added during the build:
 - Signed long tokens (`watch.sign`, key = HMAC(DOMO_LINK_KEY,'watch-link-v1')) still verify; Code Engine `watchLinks` can mint them, but Huddle uses short codes.
 - Independent review: 8 important + 4 minor; fixed: private notes only to the named manager, server-side per-person claim (no double texts on retry/race), no shifted links, no silent skips, short plain-text SMS (~95 chars), opt-in date required, START clear button, newest-first events, preview opens not counted, malformed link = 404. Known limit: scheduled sends go out when an Admin/Exec/RM opens Huddle (Domo Workflow schedule is the next step).
 - The old feed/login/push PWA still runs but isn't used in Domo mode (Huddle Settings → "How texts go out" can switch back).
+
+## 2026-12-17 — Text-alert sign-up link (/join) + /api/domo/optins
+- DECISION (Steve, Dec 17): add an opt-in link that collects name + phone; when someone signs up, their phone and opt-in update in Pentex Huddle's Team tab in Domo.
+- `src/join.js` is the public `/join` page (no login), routed in server.js. Fields: name, mobile, store (from `stores`), role, and the consent checkbox (wording in `i18n.en.join.consent`, saved with each sign-up).
+- Flow: a 4-digit code is texted (transactional; the code is never stored, only sha256(id:code), and the outbox gets `****`), the person enters it, then status='confirmed'. On confirm, an existing Frontline user with that phone gets consent_sms=true. A STOP is never cleared. A welcome text is sent.
+- Limits: 8 sign-ups per IP per hour, 3 per phone per hour, 15-minute code, 5 attempts. A cross-origin POST is refused.
+- `?s=<store #>` pre-picks the store. `?r=<ref>` is saved (who sent the link).
+- Table `sms_signups` (schema.sql). `GET /api/domo/optins?since=ISO` (Domo bearer token) returns confirmed sign-ups with the consent text.
+- Tests: test/join.test.js. Full suite 125/125.

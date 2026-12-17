@@ -94,6 +94,7 @@ function createHandler(router) {
         const html = pathname === '/privacy' ? await legal.privacy() : pathname === '/sms-optin' ? await legal.smsOptin() : await legal.smsTerms();
         return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...SECURITY_HEADERS });
       }
+      if (pathname === '/join') return await require('./join').handle(req, res, url, SECURITY_HEADERS);
       if (pathname.startsWith('/w/') && (req.method === 'GET' || req.method === 'HEAD')) { let t = ''; try { t = decodeURIComponent(pathname.slice(3)); } catch { t = ''; } return require('./watch').renderPage(res, t); }
       if (pathname.startsWith('/api/domo/')) {
         // Pentex Huddle runs inside Domo (a *.domoapps.* origin) and calls these with a signed bearer token.

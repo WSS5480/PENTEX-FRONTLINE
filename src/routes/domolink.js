@@ -40,6 +40,20 @@ async function mapAudience(a = {}) {
 }
 
 module.exports = (r) => {
+  /**
+   * Confirmed text-alert sign-ups from the public /join page (phone proven by a texted code), for Huddle's Team tab.
+   * ?since=ISO (by confirmed time) · newest 500. Returns the consent wording shown, so Domo keeps proof with the person.
+   */
+  r.get('/api/domo/optins', async (ctx) => {
+    link.verify(ctx.req);
+    const since = ctx.query.get('since');
+    const d = since && !Number.isNaN(Date.parse(since)) ? new Date(since) : new Date(Date.now() - 90 * 86400000);
+    const rows = await db.many(`SELECT id, name, phone, store, role, ref, consent_text, confirmed_at, created_at FROM sms_signups
+      WHERE status='confirmed' AND confirmed_at > $1 ORDER BY confirmed_at DESC LIMIT 500`, [d]);
+    return { optins: rows.map((x) => ({ id: x.id, name: x.name, phone: x.phone, store: x.store, role: x.role, ref: x.ref, consent_text: x.consent_text,
+      confirmed_at: x.confirmed_at, signed_up_at: x.created_at })) };
+  }, { auth: false, csrf: false });
+
   // Who am I talking to? Lets Huddle show "connected".
   r.get('/api/domo/ping', async (ctx) => {
     const who = link.verify(ctx.req);

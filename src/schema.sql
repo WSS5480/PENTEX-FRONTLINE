@@ -360,3 +360,25 @@ CREATE TABLE IF NOT EXISTS watch_links (
   updated_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (item_id, person)
 );
+-- Text-alert sign-ups from the public /join page (Dec 17 2026). Pentex Huddle (Domo) reads confirmed ones from
+-- /api/domo/optins and saves the name, mobile, store and opt-in date on the person in its Team tab.
+-- The phone is proven by a 4-digit code texted to it; the exact consent wording shown is stored with each sign-up.
+CREATE TABLE IF NOT EXISTS sms_signups (
+  id serial PRIMARY KEY,
+  name text NOT NULL,
+  phone text NOT NULL,
+  store int,
+  role text NOT NULL DEFAULT 'Store staff',
+  ref text NOT NULL DEFAULT '',
+  consent_text text NOT NULL,
+  ip text NOT NULL DEFAULT '',
+  user_agent text NOT NULL DEFAULT '',
+  token text NOT NULL,
+  code_hash text NOT NULL,
+  attempts int NOT NULL DEFAULT 0,
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','confirmed','expired')),
+  expires_at timestamptz NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  confirmed_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS sms_signups_confirmed_idx ON sms_signups(confirmed_at);
