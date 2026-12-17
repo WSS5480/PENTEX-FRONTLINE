@@ -274,3 +274,4 @@ Added during the build:
 - POST /api/domo/media-urls {ids} (Domo token) returns 7-day signed playback links: /m/<id>?e=<exp>&k=<hmac(DOMO_LINK_KEY, m:id:exp)>.
 - server.js serves /m/<id> publicly when the signature is valid, with Range support for video seeking. A bad or expired link gets a 404.
 - Test added in domolink.test.js. 126/126.
+- 2026-12-17: /m/<id> also sends Access-Control-Allow-Origin: * (the signed link is the permission) so Huddle's in-app editor can draw Library videos into a combined video.

@@ -150,7 +150,7 @@ test('media-urls gives a signed playback link that serves the video with ranges;
   const r = await call('POST', '/api/domo/media-urls', { ids: [media_id, 999999] });
   assert.equal(r.status, 200); const u = r.data.urls[media_id]; assert.ok(u); assert.equal(r.data.urls[999999], undefined);
   const path = u.replace(/^https?:\/\/[^/]+/, '');
-  const ok = await fetch(base + path, { headers: { Range: 'bytes=0-9' } });
+  const ok = await fetch(base + path, { headers: { Range: 'bytes=0-9' } }); assert.equal(ok.headers.get('access-control-allow-origin'), '*');
   assert.equal(ok.status, 206); assert.equal((await ok.arrayBuffer()).byteLength, 10);
   assert.equal((await fetch(base + path.replace(/k=[^&]+/, 'k=bad'))).status, 404);
   const e = Date.now() - 1000; assert.equal((await fetch(base + `/m/${media_id}?e=${e}&k=${require('../src/util').hmac(process.env.DOMO_LINK_KEY, `m:${media_id}:${e}`)}`)).status, 404);

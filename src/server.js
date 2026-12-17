@@ -99,6 +99,7 @@ function createHandler(router) {
         const id = Number(pathname.slice(3)); const dl = require('./domolink');
         if (!Number.isInteger(id) || !dl.mediaOk(id, url.searchParams.get('e'), url.searchParams.get('k'))) throw new HttpError(404, 'not_found');
         const m = await require('./db').one('SELECT * FROM media WHERE id=$1', [id]); if (!m) throw new HttpError(404, 'not_found');
+        res.setHeader('Access-Control-Allow-Origin', '*');   // the signed link is the permission; lets Huddle's editor draw Library videos into a combined video
         return await require('./media').serve(req, res, m);
       }
       if (pathname.startsWith('/w/') && (req.method === 'GET' || req.method === 'HEAD')) { let t = ''; try { t = decodeURIComponent(pathname.slice(3)); } catch { t = ''; } return require('./watch').renderPage(res, t); }
