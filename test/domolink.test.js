@@ -142,3 +142,16 @@ test('review fixes: a rejected publish leaves no stray video', async () => {
   assert.equal(r.status, 400);
   assert.equal((await h.db.one('SELECT count(*)::int AS n FROM videos')).n, before);
 });
+
+test('media-urls gives a signed playback link that serves the video with ranges; bad or expired links 404', async () => {
+  const up = await fetch(base + '/api/domo/upload', { method: 'POST', headers: { Origin: ORIGIN, Authorization: 'Bearer ' + tok(), 'Content-Type': 'video/mp4', 'X-Filename': 'tom.mp4' }, body: fakeMp4 });
+  assert.equal(up.status, 200); const { media_id } = await up.json();
+  assert.equal((await call('POST', '/api/domo/media-urls', { ids: [media_id] }, '')).status, 401);
+  const r = await call('POST', '/api/domo/media-urls', { ids: [media_id, 999999] });
+  assert.equal(r.status, 200); const u = r.data.urls[media_id]; assert.ok(u); assert.equal(r.data.urls[999999], undefined);
+  const path = u.replace(/^https?:\/\/[^/]+/, '');
+  const ok = await fetch(base + path, { headers: { Range: 'bytes=0-9' } });
+  assert.equal(ok.status, 206); assert.equal((await ok.arrayBuffer()).byteLength, 10);
+  assert.equal((await fetch(base + path.replace(/k=[^&]+/, 'k=bad'))).status, 404);
+  const e = Date.now() - 1000; assert.equal((await fetch(base + `/m/${media_id}?e=${e}&k=${require('../src/util').hmac(process.env.DOMO_LINK_KEY, `m:${media_id}:${e}`)}`)).status, 404);
+});

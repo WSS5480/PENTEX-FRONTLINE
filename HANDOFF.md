@@ -268,3 +268,9 @@ Added during the build:
 - `?s=<store #>` pre-picks the store. `?r=<ref>` is saved (who sent the link).
 - Table `sms_signups` (schema.sql). `GET /api/domo/optins?since=ISO` (Domo bearer token) returns confirmed sign-ups with the consent text.
 - Tests: test/join.test.js. Full suite 125/125.
+
+## 2026-12-17 — Huddle videos stored on Frontline (Domo upload dropped: "lost connection to Domo")
+- Tom's 3–4 minute take (~60–80 MB) could not upload through Domo's app proxy ("lost connection to Domo"). Huddle now uploads videos to Frontline's existing POST /api/domo/upload (streams to the 10 GB disk) and saves fileId 'fl:<media id>' in Domo.
+- POST /api/domo/media-urls {ids} (Domo token) returns 7-day signed playback links: /m/<id>?e=<exp>&k=<hmac(DOMO_LINK_KEY, m:id:exp)>.
+- server.js serves /m/<id> publicly when the signature is valid, with Range support for video seeking. A bad or expired link gets a 404.
+- Test added in domolink.test.js. 126/126.

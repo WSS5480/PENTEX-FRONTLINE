@@ -211,6 +211,16 @@ module.exports = (r) => {
     return { events: rows, now: new Date().toISOString() };
   }, { auth: false });
 
+  /** Playback links (7 days) for videos uploaded from Huddle, so Domo users can play them: body {ids:[media id]} → {urls:{id:url}} */
+  r.post('/api/domo/media-urls', async (ctx) => {
+    link.verify(ctx.req);
+    const { ids } = await ctx.body();
+    const want = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200);
+    const rows = want.length ? await db.many(`SELECT id FROM media WHERE id = ANY($1::int[])`, [want]) : [];
+    const base = (require('../config').publicUrl || '').replace(/\/+$/, '');
+    return { urls: Object.fromEntries(rows.map((m) => [m.id, base + link.mediaUrl(m.id)])) };
+  }, { auth: false, csrf: false });
+
   r.post('/api/domo/upload', async (ctx) => {
     const who = link.verify(ctx.req);
     const n = await db.one(`SELECT count(*)::int AS n FROM audit_log WHERE action='domo:upload' AND created_at > now() - interval '1 day'`);

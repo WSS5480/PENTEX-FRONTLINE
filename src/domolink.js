@@ -42,4 +42,9 @@ function verify(req) {
   return { sub: String(p.sub || ''), name: String(p.name || 'Domo user').slice(0, 80), scope: String(p.scope || '') };
 }
 
-module.exports = { corsHeaders, sign, verify, ORIGIN_RE };
+/** Long-lived playback links for videos Huddle stored on Frontline: /m/<media id>?e=<exp ms>&k=<hmac>. 7 days. */
+const MEDIA_TTL_MS = 7 * 86400000;
+function mediaUrl(id, now = Date.now()) { const e = now + MEDIA_TTL_MS; return `/m/${id}?e=${e}&k=${hmac(config.domoLinkKey, `m:${id}:${e}`)}`; }
+function mediaOk(id, e, k) { if (!config.domoLinkKey || !k) return false; const exp = Number(e); if (!exp || Date.now() > exp || exp - Date.now() > MEDIA_TTL_MS + 60000) return false; return safeEqual(String(k), hmac(config.domoLinkKey, `m:${id}:${exp}`)); }
+
+module.exports = { corsHeaders, sign, verify, ORIGIN_RE, mediaUrl, mediaOk };

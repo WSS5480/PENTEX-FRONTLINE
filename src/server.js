@@ -95,6 +95,12 @@ function createHandler(router) {
         return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...SECURITY_HEADERS });
       }
       if (pathname === '/join') return await require('./join').handle(req, res, url, SECURITY_HEADERS);
+      if (pathname.startsWith('/m/') && (req.method === 'GET' || req.method === 'HEAD')) {   // signed video playback for Pentex Huddle (Domo)
+        const id = Number(pathname.slice(3)); const dl = require('./domolink');
+        if (!Number.isInteger(id) || !dl.mediaOk(id, url.searchParams.get('e'), url.searchParams.get('k'))) throw new HttpError(404, 'not_found');
+        const m = await require('./db').one('SELECT * FROM media WHERE id=$1', [id]); if (!m) throw new HttpError(404, 'not_found');
+        return await require('./media').serve(req, res, m);
+      }
       if (pathname.startsWith('/w/') && (req.method === 'GET' || req.method === 'HEAD')) { let t = ''; try { t = decodeURIComponent(pathname.slice(3)); } catch { t = ''; } return require('./watch').renderPage(res, t); }
       if (pathname.startsWith('/api/domo/')) {
         // Pentex Huddle runs inside Domo (a *.domoapps.* origin) and calls these with a signed bearer token.
