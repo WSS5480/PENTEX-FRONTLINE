@@ -382,3 +382,17 @@ CREATE TABLE IF NOT EXISTS sms_signups (
   confirmed_at timestamptz
 );
 CREATE INDEX IF NOT EXISTS sms_signups_confirmed_idx ON sms_signups(confirmed_at);
+
+-- Thursday tip videos filmed from a text link (Dec 18 2026): the request item carries tip_request; each upload is a submission Huddle pulls for Tom's approval.
+ALTER TABLE watch_items ADD COLUMN IF NOT EXISTS tip_request boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS tip_submissions (
+  id serial PRIMARY KEY,
+  item_id int NOT NULL REFERENCES watch_items(id) ON DELETE CASCADE,
+  person text NOT NULL,
+  name text NOT NULL DEFAULT '',
+  media_id int NOT NULL REFERENCES media(id) ON DELETE CASCADE,
+  title text NOT NULL DEFAULT '',
+  note text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS tip_submissions_item ON tip_submissions(item_id, person);

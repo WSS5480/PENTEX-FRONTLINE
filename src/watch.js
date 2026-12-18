@@ -66,6 +66,7 @@ async function renderPage(res, tok) {
   const video = item.kind === 'video' && item.media_id ? `<video id="v" controls playsinline preload="metadata" src="/api/w/${esc(tok)}/video"></video>` : '';
   const ack = item.must_read ? (ev && ev.acked_at ? `<div class="ok">✓ You confirmed you read this.</div>` : `<button id="ack">I read this ✓</button><div id="ackok" class="ok" hidden>✓ Thanks — Tom will see you read it.</div>`) : '';
   return send(res, 200, page(item.title || 'Huddle', `<div class="card">${hi}<h1>${esc(item.title)}</h1>${video}${item.body ? `<div class="body" style="margin-top:12px">${esc(item.body)}</div>` : ''}${ack}
+${item.tip_request ? `<a href="/t/${esc(tok)}" style="display:block;text-align:center;text-decoration:none;font-size:17px;font-weight:700;padding:12px 18px;border-radius:10px;background:#f2b21c;color:#0f2142;margin-top:14px">🎬 Film your Thursday tip</a>` : ''}
     <div class="muted">This link is just for you. Reply STOP to the text to stop getting texts.</div></div><script src="/w.js" data-t="${esc(tok)}"></script>`), HEAD);
 }
 

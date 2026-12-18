@@ -275,3 +275,9 @@ Added during the build:
 - server.js serves /m/<id> publicly when the signature is valid, with Range support for video seeking. A bad or expired link gets a 404.
 - Test added in domolink.test.js. 126/126.
 - 2026-12-17: /m/<id> also sends Access-Control-Allow-Origin: * (the signed link is the permission) so Huddle's in-app editor can draw Library videos into a combined video.
+
+## 2026-12-18 — Thursday tip videos filmed from the text link
+- Steve: "requests for stores to film a short Thursday tip video. can you add a link on the text to film the vid and run through the videographer and send to Tom for approval?"
+- watch_items.tip_request (Huddle sets it on POST /api/domo/items). The /w/<code> page then shows "🎬 Film your Thursday tip" → /t/<code> (src/tips.js + public/t.js): phone videographer — front camera + mic (own Permissions-Policy), teleprompter for the 3 parts (problem / what we do / result), 60–90 s timer (auto-stop 2:00), review/retake, or the phone's camera app; title + note; XHR upload with progress to POST /api/w/:token/tip (raw body, media.saveUpload 'video', max 5 per person per request).
+- tip_submissions table; GET /api/domo/tips?since=<id> (Domo token) → Huddle pulls them into Tom's approval queue with 7-day /m playback links.
+- Tests: test/tips.test.js (4) — 130/130 pass.

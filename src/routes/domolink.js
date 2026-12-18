@@ -144,9 +144,9 @@ module.exports = (r) => {
     }
     const title = String(b.title || '').trim().slice(0, 200); const body = String(b.body || '').trim().slice(0, 5000);
     if (!title && !body && !mediaId) throw new HttpError(400, 'empty');
-    const row = await db.one(`INSERT INTO watch_items(ref, kind, title, body, media_id, must_read) VALUES($1,$2,$3,$4,$5,$6)
-      ON CONFLICT (ref) DO UPDATE SET title=EXCLUDED.title, body=EXCLUDED.body, must_read=EXCLUDED.must_read,
-        media_id=COALESCE(EXCLUDED.media_id, watch_items.media_id) RETURNING id`, [ref, kind, title, body, mediaId, !!b.must_read]);
+    const row = await db.one(`INSERT INTO watch_items(ref, kind, title, body, media_id, must_read, tip_request) VALUES($1,$2,$3,$4,$5,$6,$7)
+      ON CONFLICT (ref) DO UPDATE SET title=EXCLUDED.title, body=EXCLUDED.body, must_read=EXCLUDED.must_read, tip_request=EXCLUDED.tip_request,
+        media_id=COALESCE(EXCLUDED.media_id, watch_items.media_id) RETURNING id`, [ref, kind, title, body, mediaId, !!b.must_read, !!b.tip_request]);
     await audit(who, 'item', ref);
     return { id: row.id };
   }, { auth: false, csrf: false });
@@ -219,6 +219,16 @@ module.exports = (r) => {
     const rows = want.length ? await db.many(`SELECT id FROM media WHERE id = ANY($1::int[])`, [want]) : [];
     const base = (require('../config').publicUrl || '').replace(/\/+$/, '');
     return { urls: Object.fromEntries(rows.map((m) => [m.id, base + link.mediaUrl(m.id)])) };
+  }, { auth: false, csrf: false });
+
+  /** Thursday tip videos store managers filmed from their text link. ?since=<id> → {tips:[…]} oldest first, with 7-day playback links. */
+  r.get('/api/domo/tips', async (ctx) => {
+    link.verify(ctx.req);
+    const since = Math.max(0, Number(ctx.query.get('since')) || 0);
+    const rows = await db.many(`SELECT t.id, t.person, t.name, t.media_id, t.title, t.note, t.created_at, w.ref, m.size, m.mime
+      FROM tip_submissions t JOIN watch_items w ON w.id=t.item_id JOIN media m ON m.id=t.media_id WHERE t.id > $1 ORDER BY t.id LIMIT 200`, [since]);
+    const base = (require('../config').publicUrl || '').replace(/\/+$/, '');
+    return { tips: rows.map((r) => ({ ...r, url: base + link.mediaUrl(r.media_id) })) };
   }, { auth: false, csrf: false });
 
   r.post('/api/domo/upload', async (ctx) => {

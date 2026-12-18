@@ -41,6 +41,7 @@ function buildRouter() {
   require('./routes/misc')(router);
   require('./routes/domolink')(router);
   require('./watch')(router);
+  require('./tips')(router);
   return router;
 }
 
@@ -102,6 +103,7 @@ function createHandler(router) {
         res.setHeader('Access-Control-Allow-Origin', '*');   // the signed link is the permission; lets Huddle's editor draw Library videos into a combined video
         return await require('./media').serve(req, res, m);
       }
+      if (pathname.startsWith('/t/') && (req.method === 'GET' || req.method === 'HEAD')) { let t = ''; try { t = decodeURIComponent(pathname.slice(3)); } catch { t = ''; } return require('./tips').renderPage(res, t); }
       if (pathname.startsWith('/w/') && (req.method === 'GET' || req.method === 'HEAD')) { let t = ''; try { t = decodeURIComponent(pathname.slice(3)); } catch { t = ''; } return require('./watch').renderPage(res, t); }
       if (pathname.startsWith('/api/domo/')) {
         // Pentex Huddle runs inside Domo (a *.domoapps.* origin) and calls these with a signed bearer token.
