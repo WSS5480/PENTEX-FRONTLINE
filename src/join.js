@@ -87,6 +87,8 @@ async function handle(req, res, url, headers) {
   if (recent.n >= 3) return html(429, await formPage(back, J.err_busy));
   const store = /^\d{1,6}$/.test(String(f.store || '')) ? Number(f.store) : null;
   const role = ROLES.includes(f.role) ? f.role : 'Store staff';
+  // Dec 18 2026: 22 sign-ups came in with no store and couldn't be matched to the store roster. Store people must pick one.
+  if (!store && role !== 'Regional Manager' && role !== 'Executive') return html(400, await formPage(back, J.err_store));
   const code = String(crypto.randomInt(0, 10000)).padStart(4, '0');
   const row = await db.one(`INSERT INTO sms_signups(name, phone, store, role, ref, consent_text, ip, user_agent, token, code_hash, expires_at)
     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,'x', now() + ($10 || ' milliseconds')::interval) RETURNING *`,

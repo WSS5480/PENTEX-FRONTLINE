@@ -287,3 +287,6 @@ Added during the build:
 - media.saveUpload now rewrites every uploaded MP4/MOV with its index first (`ffmpeg -c copy -movflags +faststart`, streams copied, no quality loss); WebM is left alone; any ffmpeg failure keeps the original. ffmpeg comes from the ffmpeg-static npm package (system ffmpeg as fallback).
 - POST /api/domo/media/:id/faststart (Domo link key) re-saves an existing upload; used for media 6 (Tom's "Monday Video — week of Dec 21").
 - test/faststart.test.js. 133/133 tests pass.
+
+## 2026-12-18 — /join requires a store for store people
+- 22 of 54 sign-ups came in with no store and weren't matched to the Huddle roster. Store managers / staff must now pick a store (err_store); Regional Managers and Executives may leave it blank. test/join.test.js covers it. 134/134 tests pass.

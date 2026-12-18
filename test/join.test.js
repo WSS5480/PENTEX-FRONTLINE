@@ -46,9 +46,16 @@ test('code confirms the sign-up; Domo reads it; wrong code and Domo without a to
 });
 
 test('too many tries locks the code', async () => {
-  await post({ step: 'send', name: 'Bo Lee', phone: '5125550102', consent: '1' });
+  await post({ step: 'send', name: 'Bo Lee', phone: '5125550102', store: '2', consent: '1' });
   const row = await db.one(`SELECT * FROM sms_signups WHERE phone='+15125550102' ORDER BY id DESC LIMIT 1`);
   await db.query('UPDATE sms_signups SET code_hash=$1 WHERE id=$2', [sha256(row.id + ':1234'), row.id]);
   for (let i = 0; i < 5; i++) await post({ step: 'confirm', id: row.id, t: row.token, code: '0000' });
   assert.equal((await post({ step: 'confirm', id: row.id, t: row.token, code: '1234' })).status, 400);
+});
+
+test('store people must pick a store; regional managers and executives may leave it blank', async () => {
+  const r1 = await post({ step: 'send', name: 'No Store', phone: '5125550199', role: 'Store Manager', consent: '1' });
+  assert.equal(r1.status, 400); assert.match(await r1.text(), /pick your store/i);
+  const r2 = await post({ step: 'send', name: 'Rita Region', phone: '5125550198', role: 'Regional Manager', consent: '1' });
+  assert.notEqual(r2.status, 400);
 });
