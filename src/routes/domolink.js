@@ -231,6 +231,16 @@ module.exports = (r) => {
     return { tips: rows.map((r) => ({ ...r, url: base + link.mediaUrl(r.media_id) })) };
   }, { auth: false, csrf: false });
 
+  /** Re-save an already uploaded video so it starts playing at once (index first, streams copied). */
+  r.post('/api/domo/media/:id/faststart', async (ctx) => {
+    const who = link.verify(ctx.req);
+    const m = await db.one(`SELECT id, path FROM media WHERE id=$1 AND kind='video'`, [Number(ctx.params.id) || 0]);
+    if (!m) throw new HttpError(404, 'not_found');
+    const fx = await media.faststart(m.path);
+    if (fx.changed) { await db.query(`UPDATE media SET size=$1, mime='video/mp4' WHERE id=$2`, [fx.size, m.id]); await audit(who, 'faststart', `media ${m.id}`); }
+    return { id: m.id, changed: fx.changed, size: fx.size || null };
+  }, { auth: false, csrf: false });
+
   r.post('/api/domo/upload', async (ctx) => {
     const who = link.verify(ctx.req);
     const n = await db.one(`SELECT count(*)::int AS n FROM audit_log WHERE action='domo:upload' AND created_at > now() - interval '1 day'`);

@@ -8,6 +8,57 @@ const db = require('./db');
 const { HttpError } = require('./http');
 const { randomId } = require('./util');
 
+/** ffmpeg binary: the bundled ffmpeg-static if installed, else one on PATH. */
+function ffmpegBin() { try { return require('ffmpeg-static') || 'ffmpeg'; } catch { return 'ffmpeg'; } }
+
+/** Top-level MP4 boxes in the first bytes and the tail, to tell if a file plays before it fully downloads. */
+async function needsFaststart(file) {
+  const fh = await fs.promises.open(file, 'r');
+  try {
+    const size = (await fh.stat()).size; let pos = 0; const seen = [];
+    const b = Buffer.alloc(8);
+    while (pos + 8 <= size && seen.length < 64) {
+      await fh.read(b, 0, 8, pos);
+      let len = b.readUInt32BE(0); const type = b.toString('latin1', 4, 8);
+      if (len === 1) { const b2 = Buffer.alloc(8); await fh.read(b2, 0, 8, pos + 8); len = Number(b2.readBigUInt64BE(0)); }
+      else if (len === 0) len = size - pos;
+      if (len < 8) break;
+      seen.push(type);
+      if (type === 'moof') return true;                    // fragmented (Safari / MediaRecorder): no length up front
+      if (type === 'mdat' && !seen.includes('moov')) return true; // index at the end: must download all first
+      pos += len;
+      if (type === 'moov') {                                 // index first: fine unless fragments follow it
+        if (pos + 8 > size) return false;
+        await fh.read(b, 0, 8, pos);
+        return b.toString('latin1', 4, 8) === 'moof';
+      }
+    }
+    return false;
+  } finally { await fh.close(); }
+}
+
+/**
+ * Rewrite an MP4/MOV in place as a plain MP4 with its index first (+faststart), copying the streams
+ * (no re-encode, same quality, a few seconds). Browsers then start playing at once instead of reading
+ * the whole file. Any failure keeps the original. Returns {changed, size}.
+ */
+async function faststart(name) {
+  const file = path.join(config.mediaDir, path.basename(name));
+  try { if (!(await needsFaststart(file))) return { changed: false }; } catch { return { changed: false }; }
+  const tmp = path.join(config.mediaDir, `.up-${randomId(12)}.mp4`);
+  const ok = await new Promise((resolve) => {
+    execFile(ffmpegBin(), ['-v', 'error', '-y', '-i', file, '-map', '0:v:0?', '-map', '0:a:0?', '-c', 'copy', '-movflags', '+faststart', tmp],
+      { timeout: 10 * 60 * 1000 }, (err) => resolve(!err));
+  });
+  try {
+    if (!ok || !(await needsFaststart(tmp).then((n) => !n))) throw new Error('remux failed');
+    const size = (await fs.promises.stat(tmp)).size;
+    if (size < 1024) throw new Error('remux empty');
+    await fs.promises.rename(tmp, file);
+    return { changed: true, size };
+  } catch { await fs.promises.unlink(tmp).catch(() => {}); return { changed: false }; }
+}
+
 function ensureDir() { fs.mkdirSync(config.mediaDir, { recursive: true }); }
 
 /** Boot: delete partial uploads (.up-*) older than an hour, left by a crash or restart mid-upload. */
@@ -80,10 +131,15 @@ async function saveUpload(req, user, want = 'any') {
   const name = `${Date.now()}-${randomId(9)}.${t.ext}`;
   const final = path.join(config.mediaDir, name);
   await fs.promises.rename(tmp, final);
+  let mime = t.mime;
+  if (t.kind === 'video' && t.mime !== 'video/webm') {
+    const fx = await faststart(name);
+    if (fx.changed) { size = fx.size; mime = 'video/mp4'; }
+  }
   const original = String(req.headers['x-filename'] || name).replace(/[^\w.\- ]+/g, '_').slice(0, 120);
   return db.one(
     `INSERT INTO media(kind,filename,mime,size,path,uploaded_by) VALUES($1,$2,$3,$4,$5,$6) RETURNING id, kind, mime, size, filename`,
-    [t.kind, original, t.mime, size, name, user ? user.id : null]);
+    [t.kind, original, mime, size, name, user ? user.id : null]);
 }
 
 /** Register an existing file (seed script). */
@@ -141,4 +197,4 @@ async function serve(req, res, media) {
   fs.createReadStream(file).on('error', () => res.destroy()).pipe(res);
 }
 
-module.exports = { saveUpload, registerFile, probeDuration, serve, sniff, ensureDir, cleanTemp };
+module.exports = { faststart, needsFaststart, saveUpload, registerFile, probeDuration, serve, sniff, ensureDir, cleanTemp };

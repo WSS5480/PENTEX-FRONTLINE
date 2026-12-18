@@ -281,3 +281,9 @@ Added during the build:
 - watch_items.tip_request (Huddle sets it on POST /api/domo/items). The /w/<code> page then shows "🎬 Film your Thursday tip" → /t/<code> (src/tips.js + public/t.js): phone videographer — front camera + mic (own Permissions-Policy), teleprompter for the 3 parts (problem / what we do / result), 60–90 s timer (auto-stop 2:00), review/retake, or the phone's camera app; title + note; XHR upload with progress to POST /api/w/:token/tip (raw body, media.saveUpload 'video', max 5 per person per request).
 - tip_submissions table; GET /api/domo/tips?since=<id> (Domo token) → Huddle pulls them into Tom's approval queue with 7-day /m playback links.
 - Tests: test/tips.test.js (4) — 130/130 pass.
+
+## 2026-12-18 — Videos play at once (faststart)
+- Tom's Mac (Safari) records fragmented MP4 (ftyp/moov/moof…): browsers must read the whole file before they know its length, so an 86 MB video "would not load" in Domo.
+- media.saveUpload now rewrites every uploaded MP4/MOV with its index first (`ffmpeg -c copy -movflags +faststart`, streams copied, no quality loss); WebM is left alone; any ffmpeg failure keeps the original. ffmpeg comes from the ffmpeg-static npm package (system ffmpeg as fallback).
+- POST /api/domo/media/:id/faststart (Domo link key) re-saves an existing upload; used for media 6 (Tom's "Monday Video — week of Dec 21").
+- test/faststart.test.js. 133/133 tests pass.
