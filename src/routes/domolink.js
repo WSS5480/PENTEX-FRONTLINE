@@ -247,7 +247,7 @@ module.exports = (r) => {
    */
   r.post('/api/domo/posts/:id/target', async (ctx) => {
     const who = link.verify(ctx.req);
-    const b = await body(ctx.req);
+    const b = await ctx.body();
     const id = Number(ctx.params.id) || 0;
     const p = await db.one(`SELECT id, status, source FROM posts WHERE id=$1`, [id]);
     if (!p || p.source !== 'domo') throw new HttpError(404, 'not_found');

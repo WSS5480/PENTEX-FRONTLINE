@@ -155,3 +155,15 @@ test('media-urls gives a signed playback link that serves the video with ranges;
   assert.equal((await fetch(base + path.replace(/k=[^&]+/, 'k=bad'))).status, 404);
   const e = Date.now() - 1000; assert.equal((await fetch(base + `/m/${media_id}?e=${e}&k=${require('../src/util').hmac(process.env.DOMO_LINK_KEY, `m:${media_id}:${e}`)}`)).status, 404);
 });
+
+test('scheduled post can be held, re-targeted and released', async () => {
+  const later = new Date(Date.now() + 3600e3).toISOString();
+  const r = await call('POST', '/api/domo/publish', { ext_ref: 'huddle:later1', post: { type: 'announcement', title: 'Later', audience: { all: true }, send_at: later } });
+  assert.equal(r.status, 200); assert.equal(r.data.status, 'scheduled');
+  const h1 = await call('POST', `/api/domo/posts/${r.data.id}/target`, { hold: true });
+  assert.equal(h1.status, 200, JSON.stringify(h1.data)); assert.equal(h1.data.status, 'draft');
+  const h2 = await call('POST', `/api/domo/posts/${r.data.id}/target`, { audience: { regions: ['South'] }, release: true });
+  assert.equal(h2.status, 200, JSON.stringify(h2.data)); assert.equal(h2.data.status, 'scheduled');
+  const p = await h.db.one('SELECT audience FROM posts WHERE id=$1', [r.data.id]);
+  assert.equal(p.audience.all, false); assert.equal(p.audience.regions.length, 1);
+});
