@@ -21,7 +21,7 @@
 
   function codeForm(err) {
     card('<h1 style="margin-top:0">📹 Tuesday call</h1><p><b>' + esc(FROM) + '</b> is calling' + (STORE ? ' about <b>' + esc(STORE) + '</b>' : '') + '.</p>' +
-      '<label><b>Your name</b><br><input id="nm" autocomplete="name" style="width:100%;padding:10px;font-size:17px;border-radius:8px;border:1px solid #889;margin:4px 0 12px"></label>' +
+      '<label><b>Your name</b><br><input id="nm" autocomplete="name" value="' + esc(S.name) + '" style="width:100%;padding:10px;font-size:17px;border-radius:8px;border:1px solid #889;margin:4px 0 12px"></label>' +
       '<label><b>4-digit passcode from your text</b><br><input id="pc" inputmode="numeric" maxlength="4" autocomplete="one-time-code" style="width:160px;padding:10px;font-size:28px;letter-spacing:8px;text-align:center;border-radius:8px;border:1px solid #889;margin:4px 0 12px"></label>' +
       (err ? '<p style="color:#ff8a80"><b>' + esc(err) + '</b></p>' : '') +
       '<p style="font-size:14px;opacity:.8">Your browser will ask to use the camera and microphone — click <b>Allow</b>. ' + 'This call may be recorded by your district manager for notes.</p>' +
