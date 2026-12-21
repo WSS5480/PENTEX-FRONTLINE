@@ -125,3 +125,15 @@ test('Monday huddle links carry the weekly goals form; goals save per person per
   assert.equal((await fetch(base + '/api/domo/goals?week=2026-12-28')).status, 401, 'Domo token needed');
   assert.equal((await domo('GET', '/api/domo/goals?week=nope')).status, 400);
 });
+
+test('next Monday shows last week\'s goals to mark Hit / Partly / Missed; results save on last week\'s row', async () => {
+  const m1 = await domo('POST', '/api/domo/items', { ref: 'huddle:monday:2027-01-04', kind: 'message', title: 'Monday huddle', body: 'x' });
+  const m2 = await domo('POST', '/api/domo/items', { ref: 'huddle:monday-text:2027-01-11', kind: 'message', title: 'Monday huddle', body: 'y' });
+  await sameOrigin('/api/w/' + wl(m1.data.id, 'sm:95') + '/goals', { goals: [{ text: '20 deliveries' }, { text: 'Clear 10 past dues' }] });
+  const page = await (await fetch(base + '/w/' + wl(m2.data.id, 'sm:95'))).text();
+  assert.match(page, /Last week's goals/); assert.match(page, /20 deliveries/); assert.match(page, /Partly/);
+  const s = await sameOrigin('/api/w/' + wl(m2.data.id, 'sm:95') + '/goals', { goals: [{ text: '25 deliveries' }], results: [{ status: 'hit' }, { status: 'missed' }] });
+  assert.equal(s.status, 200);
+  const g = await domo('GET', '/api/domo/goals?week=2027-01-04');
+  assert.deepEqual(g.data.goals[0].results, [{ status: 'hit' }, { status: 'missed' }]);
+});

@@ -57,11 +57,20 @@ async function resolve(tok) {
 /** Monday huddle links (huddle:monday:<date>, huddle:monday-text:<date>, test variants) carry the week's goals form. */
 const goalsWeek = (ref) => { const m = /^huddle:monday(?:-text|-test)?:(\d{4}-\d{2}-\d{2})/.exec(String(ref || '')); return m ? m[1] : null; };
 const GOALS_MAX = 5, GOAL_LEN = 300;
-function goalsForm(tok, week, saved) {
+const prevMonday = (w) => { const d = new Date(w + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() - 7); return d.toISOString().slice(0, 10); };
+const RESULT = [['hit', '✅ Hit'], ['partial', '🟡 Partly'], ['missed', '❌ Missed']];
+function lastWeekHTML(prev) {
+  if (!prev || !(prev.goals || []).length) return '';
+  const r = prev.results || [];
+  return `<div style="margin:6px 0 14px;padding:10px;border-radius:10px;background:#f6f8fc"><b>Last week's goals — how did you do?</b>
+    ${prev.goals.map((g, i) => `<div style="margin-top:8px"><div>${i + 1}. ${esc(g.text)}</div><div class="res" data-i="${i}" style="display:flex;gap:6px;margin-top:4px">${RESULT.map(([k, l]) => `<label style="flex:1;text-align:center;padding:8px 4px;border:1px solid #cfd6e3;border-radius:8px;font-size:14px;background:${(r[i] || {}).status === k ? '#fff4d6' : '#fff'}"><input type="radio" name="res${i}" value="${k}" ${(r[i] || {}).status === k ? 'checked' : ''} style="display:none">${l}</label>`).join('')}</div></div>`).join('')}</div>`;
+}
+function goalsForm(tok, week, saved, prev) {
   const g = (saved && saved.goals) || [];
   const rows = [0, 1, 2].map(i => `<input class="goal" maxlength="${GOAL_LEN}" placeholder="Goal ${i + 1}${i === 0 ? ' — e.g. 25 deliveries this week' : i === 1 ? ' — e.g. get 15+ past due under 8%' : ''}" value="${esc((g[i] || {}).text || '')}" style="width:100%;box-sizing:border-box;font-size:16px;padding:11px;border:1px solid #cfd6e3;border-radius:10px;margin-top:8px">`).join('');
-  return `<div class="card" style="margin-top:14px" id="goals" data-week="${esc(week)}"><h1 style="font-size:19px">🎯 This week's goals</h1>
-    <div class="muted" style="margin-top:0">After the huddle, write your store's goals for the week. Due by <b>3 PM today</b> — your RM, Tom and Steve see them.</div>
+  return `<div class="card" style="margin-top:14px" id="goals" data-week="${esc(week)}"><h1 style="font-size:19px">🎯 Weekly goals</h1>
+    ${lastWeekHTML(prev)}<b>This week's goals</b>
+    <div class="muted" style="margin-top:2px">After the huddle, write your store's goals for the week. Due by <b>3 PM today</b> — your RM, Tom and Steve see them.</div>
     ${rows}<button id="goalsave">${g.length ? 'Update goals' : 'Save goals'}</button>
     <div id="goalok" class="ok" ${saved ? '' : 'hidden'}>✓ ${saved ? 'Saved ' + esc(new Date(saved.updated_at).toLocaleString('en-US', { weekday:'short', hour:'numeric', minute:'2-digit', timeZone:'America/Chicago' })) + ' CT' : 'Saved'}</div></div>`;
 }
@@ -74,12 +83,13 @@ async function renderPage(res, tok) {
   }
   const ev = await db.one('SELECT acked_at FROM watch_events WHERE item_id=$1 AND person=$2', [item.id, p.p]);
   const week = goalsWeek(item.ref); const saved = week ? await db.one('SELECT goals, updated_at FROM store_goals WHERE week=$1 AND person=$2', [week, p.p]) : null;
+  const prev = week ? await db.one('SELECT goals, results FROM store_goals WHERE week=$1 AND person=$2', [prevMonday(week), p.p]) : null;
   const hi = p.n ? `<div class="muted" style="margin:0 0 6px">Hi ${esc(p.n)} 👋</div>` : '';
   const video = item.kind === 'video' && item.media_id ? `<video id="v" controls playsinline preload="metadata" src="/api/w/${esc(tok)}/video"></video>` : '';
   const ack = item.must_read ? (ev && ev.acked_at ? `<div class="ok">✓ You confirmed you read this.</div>` : `<button id="ack">I read this ✓</button><div id="ackok" class="ok" hidden>✓ Thanks — Tom will see you read it.</div>`) : '';
   return send(res, 200, page(item.title || 'Huddle', `<div class="card">${hi}<h1>${esc(item.title)}</h1>${video}${item.body ? `<div class="body" style="margin-top:12px">${esc(item.body)}</div>` : ''}${ack}
 ${item.tip_request ? `<a href="/t/${esc(tok)}" style="display:block;text-align:center;text-decoration:none;font-size:17px;font-weight:700;padding:12px 18px;border-radius:10px;background:#f2b21c;color:#0f2142;margin-top:14px">🎬 Film your Thursday tip</a>` : ''}
-    <div class="muted">This link is just for you. Reply STOP to the text to stop getting texts.</div></div>${week ? goalsForm(tok, week, saved) : ''}<script src="/w.js" data-t="${esc(tok)}"></script>`), HEAD);
+    <div class="muted">This link is just for you. Reply STOP to the text to stop getting texts.</div></div>${week ? goalsForm(tok, week, saved, prev) : ''}<script src="/w.js" data-t="${esc(tok)}"></script>`), HEAD);
 }
 
 module.exports = (r) => {
@@ -114,6 +124,11 @@ module.exports = (r) => {
     if (!week) throw new HttpError(400, 'no_goals_here');
     const goals = (Array.isArray(b.goals) ? b.goals : []).map(g => String((g && g.text) != null ? g.text : g || '').replace(/\s+/g, ' ').trim().slice(0, GOAL_LEN)).filter(Boolean).slice(0, GOALS_MAX).map(text => ({ text }));
     if (!goals.length) throw new HttpError(400, 'goals_required');
+    if (Array.isArray(b.results)) {   // last week's goals: hit / partial / missed
+      const prev = await db.one('SELECT goals FROM store_goals WHERE week=$1 AND person=$2', [prevMonday(week), p.p]);
+      if (prev) { const res = (prev.goals || []).map((g, i) => ({ status: ['hit', 'partial', 'missed'].includes((b.results[i] || {}).status) ? b.results[i].status : null }));
+        await db.query('UPDATE store_goals SET results=$3, results_at=now() WHERE week=$1 AND person=$2', [prevMonday(week), p.p, JSON.stringify(res)]); }
+    }
     const row = await db.one(`INSERT INTO store_goals(week, person, name, goals, item_id) VALUES($1,$2,$3,$4,$5)
       ON CONFLICT (week, person) DO UPDATE SET goals=EXCLUDED.goals, name=EXCLUDED.name, item_id=EXCLUDED.item_id, updated_at=now() RETURNING updated_at`,
       [week, p.p, String(p.n || '').slice(0, 80), JSON.stringify(goals), item.id]);

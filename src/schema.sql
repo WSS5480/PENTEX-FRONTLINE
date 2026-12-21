@@ -410,3 +410,7 @@ CREATE TABLE IF NOT EXISTS store_goals (
   PRIMARY KEY (week, person)
 );
 CREATE INDEX IF NOT EXISTS store_goals_updated_idx ON store_goals(updated_at);
+
+-- Last week's goals vs results (Dec 21 2026, Steve: "Keep results to plan weekly. add to monday huddle"): [{status:'hit'|'partial'|'missed'}]
+ALTER TABLE store_goals ADD COLUMN IF NOT EXISTS results jsonb;
+ALTER TABLE store_goals ADD COLUMN IF NOT EXISTS results_at timestamptz;

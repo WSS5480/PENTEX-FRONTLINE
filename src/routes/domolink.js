@@ -208,7 +208,7 @@ module.exports = (r) => {
     link.verify(ctx.req);
     const week = String(ctx.query.get('week') || '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) throw new HttpError(400, 'bad_week');
-    const rows = await db.many('SELECT person, name, goals, created_at, updated_at FROM store_goals WHERE week=$1 ORDER BY updated_at', [week]);
+    const rows = await db.many('SELECT person, name, goals, results, results_at, created_at, updated_at FROM store_goals WHERE week=$1 ORDER BY updated_at', [week]);
     return { week, goals: rows };
   }, { auth: false, csrf: false });
 

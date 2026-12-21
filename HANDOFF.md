@@ -311,3 +311,4 @@ Steve: "add post-huddle goals for the week where stores can type in their goals,
 their goals by 3pm on mondays". Any watch item whose ref is huddle:monday[-text|-test]:<YYYY-MM-DD> shows "🎯 This week's goals"
 (3 lines, up to 5 saved) under the video/message. POST /api/w/:token/goals → store_goals(week, person) upsert. Domo reads
 GET /api/domo/goals?week=<Monday>. Huddle rolls people up to stores; Code Engine sendGoalAlerts alerts at 3 PM store time.
+- Dec 21 2026 ("Keep results to plan weekly. add to monday huddle"): the Monday form first shows the person's goals from the previous Monday with Hit / Partly / Missed; saved into that row's results (store_goals.results, results_at). /api/domo/goals returns results.
