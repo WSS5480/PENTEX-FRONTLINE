@@ -294,3 +294,14 @@ Added during the build:
 ## 2026-12-20 — Hold / re-target a scheduled Domo post
 - POST /api/domo/posts/:id/target (Domo link key): {hold:true} → draft (nothing sends), {audience:{ext_ids|stores|regions|roles|all}} → new recipients (resolved at send time), {release:true} → scheduled again. Only source='domo' posts in scheduled/draft. Used to hold post 5 (Tom's Monday Dec 21 video) until Steve's test group is set.
 - 2026-12-20: POST /api/domo/stores — Huddle pushes every active store so the /join store picker lists stores with no sign-ups yet (#87 was missing).
+
+## Dec 21 2026 — Tuesday calls by desktop link (src/calls.js, public/c.js)
+Steve: store managers don't need Huddle/Domo; "i would not want this to work on their cell phones. they would get the text alert,
+passcode. telling them to go to their desktop and click the link in their email to join the call."
+- Huddle (DM side) POSTs /api/domo/calls {store, store_name, to_name, code, video, offer, ice} → {id, path:/c/<id>}; polls
+  GET /api/domo/calls/:id {status, answer, answered_by, lines}; POST /api/domo/calls/:id/end. Signed Domo token on each.
+- /c/<id>: desktop-only page (phones/tablets by user agent on the server; iPads posing as Macs in c.js). Name + 4-digit passcode
+  → POST /api/call/:id/join → offer + per-room token; answer, lines (Chrome speech-to-text), state, end with that token.
+  5 wrong passcodes lock the room; one computer only; rooms in memory, 30 min to join, 3 h max. A deploy drops open rooms.
+- Nothing is recorded here; the DM's Huddle records and files the call. Email (link) + text (passcode) go from Domo Code Engine.
+- Tests: test/calls.test.js. 140/140.

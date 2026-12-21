@@ -96,6 +96,7 @@ function createHandler(router) {
         return send(res, 200, html, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, max-age=300', ...SECURITY_HEADERS });
       }
       if (pathname === '/join') return await require('./join').handle(req, res, url, SECURITY_HEADERS);
+      if (pathname.startsWith('/c/') || pathname.startsWith('/api/call/')) return await require('./calls').handle(req, res, url, SECURITY_HEADERS);   // Tuesday calls, desktop link
       if (pathname.startsWith('/m/') && (req.method === 'GET' || req.method === 'HEAD')) {   // signed video playback for Pentex Huddle (Domo)
         const id = Number(pathname.slice(3)); const dl = require('./domolink');
         if (!Number.isInteger(id) || !dl.mediaOk(id, url.searchParams.get('e'), url.searchParams.get('k'))) throw new HttpError(404, 'not_found');

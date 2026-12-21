@@ -335,6 +335,17 @@ module.exports = (r) => {
   }, { auth: false, csrf: false });
 
   /** Tracking back to Domo: video views + huddle plays + post reads since a time. */
+  /* Tuesday calls by desktop link (Dec 21 2026): Huddle opens a room with its offer, polls for the store manager's answer
+     and transcript lines, and ends it. See src/calls.js. */
+  const calls = require('../calls');
+  r.post('/api/domo/calls', async (ctx) => {
+    const who = link.verify(ctx.req); const b = await ctx.body();
+    const out = calls.create(b, who.name);
+    await audit(who, 'call_link', `store ${b.store || ''} -> ${b.to_name || ''}`);
+    return out;
+  }, { auth: false, csrf: false });
+  r.get('/api/domo/calls/:id', async (ctx) => { link.verify(ctx.req); return calls.state(ctx.params.id); }, { auth: false, csrf: false });
+  r.post('/api/domo/calls/:id/end', async (ctx) => { link.verify(ctx.req); return calls.end(ctx.params.id); }, { auth: false, csrf: false });
   r.get('/api/domo/tracking', async (ctx) => {
     link.verify(ctx.req);
     const since = ctx.query.get('since') ? new Date(ctx.query.get('since')) : new Date(Date.now() - 60 * 864e5);
