@@ -9,6 +9,18 @@
     v.addEventListener('timeupdate', function () { if (Date.now() - last > 10000) report(); });
     v.addEventListener('pause', report); v.addEventListener('ended', function () { post('/progress', { seconds: v.duration, duration: v.duration }); });
   }
+  var gs = document.getElementById('goalsave');
+  if (gs) gs.addEventListener('click', function () {
+    var goals = Array.prototype.map.call(document.querySelectorAll('.goal'), function (i) { return { text: i.value }; }).filter(function (g) { return g.text.trim(); });
+    var ok = document.getElementById('goalok');
+    if (!goals.length) { ok.hidden = false; ok.style.color = '#b42318'; ok.textContent = 'Type at least one goal.'; return; }
+    gs.disabled = true; gs.textContent = 'Saving…';
+    fetch(base + '/goals', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goals: goals }) })
+      .then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(function () { ok.hidden = false; ok.style.color = ''; ok.textContent = '✓ Goals saved — thanks!'; gs.textContent = 'Update goals'; })
+      .catch(function () { ok.hidden = false; ok.style.color = '#b42318'; ok.textContent = 'Couldn’t save — check your signal and try again.'; gs.textContent = 'Save goals'; })
+      .then(function () { gs.disabled = false; });
+  });
   var a = document.getElementById('ack');
   if (a) a.addEventListener('click', function () { a.disabled = true; post('/ack').then(function () { a.hidden = true; document.getElementById('ackok').hidden = false; }); });
 })();

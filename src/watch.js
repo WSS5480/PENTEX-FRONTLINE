@@ -54,6 +54,17 @@ async function resolve(tok) {
   return verify(t);
 }
 
+/** Monday huddle links (huddle:monday:<date>, huddle:monday-text:<date>, test variants) carry the week's goals form. */
+const goalsWeek = (ref) => { const m = /^huddle:monday(?:-text|-test)?:(\d{4}-\d{2}-\d{2})/.exec(String(ref || '')); return m ? m[1] : null; };
+const GOALS_MAX = 5, GOAL_LEN = 300;
+function goalsForm(tok, week, saved) {
+  const g = (saved && saved.goals) || [];
+  const rows = [0, 1, 2].map(i => `<input class="goal" maxlength="${GOAL_LEN}" placeholder="Goal ${i + 1}${i === 0 ? ' — e.g. 25 deliveries this week' : i === 1 ? ' — e.g. get 15+ past due under 8%' : ''}" value="${esc((g[i] || {}).text || '')}" style="width:100%;box-sizing:border-box;font-size:16px;padding:11px;border:1px solid #cfd6e3;border-radius:10px;margin-top:8px">`).join('');
+  return `<div class="card" style="margin-top:14px" id="goals" data-week="${esc(week)}"><h1 style="font-size:19px">🎯 This week's goals</h1>
+    <div class="muted" style="margin-top:0">After the huddle, write your store's goals for the week. Due by <b>3 PM today</b> — your RM, Tom and Steve see them.</div>
+    ${rows}<button id="goalsave">${g.length ? 'Update goals' : 'Save goals'}</button>
+    <div id="goalok" class="ok" ${saved ? '' : 'hidden'}>✓ ${saved ? 'Saved ' + esc(new Date(saved.updated_at).toLocaleString('en-US', { weekday:'short', hour:'numeric', minute:'2-digit', timeZone:'America/Chicago' })) + ' CT' : 'Saved'}</div></div>`;
+}
 async function renderPage(res, tok) {
   let p, item;
   try { p = await resolve(tok); item = await db.one('SELECT * FROM watch_items WHERE id=$1', [p.i]); if (!item) throw new HttpError(404, 'link_not_found'); }
@@ -62,12 +73,13 @@ async function renderPage(res, tok) {
     return send(res, e.status === 410 ? 410 : 404, page('Link', `<div class="card"><h1>${msg}</h1></div>`), HEAD);
   }
   const ev = await db.one('SELECT acked_at FROM watch_events WHERE item_id=$1 AND person=$2', [item.id, p.p]);
+  const week = goalsWeek(item.ref); const saved = week ? await db.one('SELECT goals, updated_at FROM store_goals WHERE week=$1 AND person=$2', [week, p.p]) : null;
   const hi = p.n ? `<div class="muted" style="margin:0 0 6px">Hi ${esc(p.n)} 👋</div>` : '';
   const video = item.kind === 'video' && item.media_id ? `<video id="v" controls playsinline preload="metadata" src="/api/w/${esc(tok)}/video"></video>` : '';
   const ack = item.must_read ? (ev && ev.acked_at ? `<div class="ok">✓ You confirmed you read this.</div>` : `<button id="ack">I read this ✓</button><div id="ackok" class="ok" hidden>✓ Thanks — Tom will see you read it.</div>`) : '';
   return send(res, 200, page(item.title || 'Huddle', `<div class="card">${hi}<h1>${esc(item.title)}</h1>${video}${item.body ? `<div class="body" style="margin-top:12px">${esc(item.body)}</div>` : ''}${ack}
 ${item.tip_request ? `<a href="/t/${esc(tok)}" style="display:block;text-align:center;text-decoration:none;font-size:17px;font-weight:700;padding:12px 18px;border-radius:10px;background:#f2b21c;color:#0f2142;margin-top:14px">🎬 Film your Thursday tip</a>` : ''}
-    <div class="muted">This link is just for you. Reply STOP to the text to stop getting texts.</div></div><script src="/w.js" data-t="${esc(tok)}"></script>`), HEAD);
+    <div class="muted">This link is just for you. Reply STOP to the text to stop getting texts.</div></div>${week ? goalsForm(tok, week, saved) : ''}<script src="/w.js" data-t="${esc(tok)}"></script>`), HEAD);
 }
 
 module.exports = (r) => {
@@ -96,6 +108,18 @@ module.exports = (r) => {
     return { ok: true };
   }, { auth: false });
 
+  r.post('/api/w/:token/goals', async (ctx) => {
+    const p = await resolve(ctx.params.token); const b = await ctx.body();
+    const item = await db.one('SELECT id, ref FROM watch_items WHERE id=$1', [p.i]); const week = item && goalsWeek(item.ref);
+    if (!week) throw new HttpError(400, 'no_goals_here');
+    const goals = (Array.isArray(b.goals) ? b.goals : []).map(g => String((g && g.text) != null ? g.text : g || '').replace(/\s+/g, ' ').trim().slice(0, GOAL_LEN)).filter(Boolean).slice(0, GOALS_MAX).map(text => ({ text }));
+    if (!goals.length) throw new HttpError(400, 'goals_required');
+    const row = await db.one(`INSERT INTO store_goals(week, person, name, goals, item_id) VALUES($1,$2,$3,$4,$5)
+      ON CONFLICT (week, person) DO UPDATE SET goals=EXCLUDED.goals, name=EXCLUDED.name, item_id=EXCLUDED.item_id, updated_at=now() RETURNING updated_at`,
+      [week, p.p, String(p.n || '').slice(0, 80), JSON.stringify(goals), item.id]);
+    return { ok: true, week, saved_at: row.updated_at };
+  }, { auth: false });
+
   r.post('/api/w/:token/ack', async (ctx) => {
     const p = await resolve(ctx.params.token);
     await db.query(`INSERT INTO watch_events(item_id, person, acked_at) VALUES($1,$2,now())
@@ -107,3 +131,4 @@ module.exports.sign = sign;
 module.exports.verify = verify;
 module.exports.renderPage = renderPage;
 module.exports.resolve = resolve;
+module.exports.goalsWeek = goalsWeek;

@@ -396,3 +396,17 @@ CREATE TABLE IF NOT EXISTS tip_submissions (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS tip_submissions_item ON tip_submissions(item_id, person);
+
+-- Weekly goals after the Monday huddle (Dec 21 2026, Steve: "add post-huddle goals for the week where stores can type in their goals").
+-- Entered on the Monday huddle watch link (/w/<code>); keyed by the Monday date + Huddle person id. Huddle rolls people up to stores.
+CREATE TABLE IF NOT EXISTS store_goals (
+  week date NOT NULL,
+  person text NOT NULL,
+  name text NOT NULL DEFAULT '',
+  goals jsonb NOT NULL DEFAULT '[]',
+  item_id int REFERENCES watch_items(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (week, person)
+);
+CREATE INDEX IF NOT EXISTS store_goals_updated_idx ON store_goals(updated_at);

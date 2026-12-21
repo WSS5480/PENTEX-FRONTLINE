@@ -105,3 +105,23 @@ test('opening the page alone (link preview) is not counted; the page script repo
   ev = await domo('GET', '/api/domo/watch-events?since=2000-01-01T00:00:00Z');
   assert.ok(ev.data.events.some((e) => e.ref === 'huddle:msg:preview' && e.person === 'ee:9'));
 });
+
+test('Monday huddle links carry the weekly goals form; goals save per person per Monday and Domo reads them', async () => {
+  const m = await domo('POST', '/api/domo/items', { ref: 'huddle:monday-text:2026-12-28', kind: 'message', title: 'Monday huddle', body: 'Results…' });
+  const other = await domo('POST', '/api/domo/items', { ref: 'huddle:msg:goals-none', kind: 'message', title: 'Inventory', body: 'x' });
+  const page = await (await fetch(base + '/w/' + wl(m.data.id, 'sm:87'))).text();
+  assert.match(page, /This week's goals/); assert.match(page, /3 PM today/);
+  assert.doesNotMatch(await (await fetch(base + '/w/' + wl(other.data.id, 'sm:87'))).text(), /This week's goals/);
+  assert.equal((await sameOrigin('/api/w/' + wl(other.data.id, 'sm:87') + '/goals', { goals: [{ text: 'x' }] })).status, 400, 'not a Monday link');
+  assert.equal((await sameOrigin('/api/w/' + wl(m.data.id, 'sm:87') + '/goals', { goals: [{ text: '   ' }] })).status, 400, 'empty');
+  const s = await sameOrigin('/api/w/' + wl(m.data.id, 'sm:87') + '/goals', { goals: [{ text: '25 deliveries' }, { text: 'Get 15+ under 8%' }, ''] });
+  assert.equal(s.status, 200); assert.equal((await s.json()).week, '2026-12-28');
+  await sameOrigin('/api/w/' + wl(m.data.id, 'sm:87') + '/goals', { goals: [{ text: '30 deliveries' }] });   // update, not a second row
+  const again = await (await fetch(base + '/w/' + wl(m.data.id, 'sm:87'))).text();
+  assert.match(again, /value="30 deliveries"/); assert.match(again, /Update goals/);
+  const g = await domo('GET', '/api/domo/goals?week=2026-12-28');
+  assert.equal(g.status, 200); assert.equal(g.data.goals.length, 1);
+  assert.equal(g.data.goals[0].person, 'sm:87'); assert.deepEqual(g.data.goals[0].goals, [{ text: '30 deliveries' }]);
+  assert.equal((await fetch(base + '/api/domo/goals?week=2026-12-28')).status, 401, 'Domo token needed');
+  assert.equal((await domo('GET', '/api/domo/goals?week=nope')).status, 400);
+});

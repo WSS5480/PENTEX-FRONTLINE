@@ -305,3 +305,9 @@ passcode. telling them to go to their desktop and click the link in their email 
   5 wrong passcodes lock the room; one computer only; rooms in memory, 30 min to join, 3 h max. A deploy drops open rooms.
 - Nothing is recorded here; the DM's Huddle records and files the call. Email (link) + text (passcode) go from Domo Code Engine.
 - Tests: test/calls.test.js. 140/140.
+
+## Dec 21 2026 — Weekly goals after the Monday huddle (store_goals)
+Steve: "add post-huddle goals for the week where stores can type in their goals, alert RM, Me and Tom if a store has not completed
+their goals by 3pm on mondays". Any watch item whose ref is huddle:monday[-text|-test]:<YYYY-MM-DD> shows "🎯 This week's goals"
+(3 lines, up to 5 saved) under the video/message. POST /api/w/:token/goals → store_goals(week, person) upsert. Domo reads
+GET /api/domo/goals?week=<Monday>. Huddle rolls people up to stores; Code Engine sendGoalAlerts alerts at 3 PM store time.

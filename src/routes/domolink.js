@@ -203,6 +203,15 @@ module.exports = (r) => {
   }, { auth: false });
 
   /** What people did with their links since a time: opened, seconds watched, completed, acknowledged. No phone numbers. */
+  /* Weekly goals (Dec 21 2026): what each person entered on their Monday huddle link. ?week=YYYY-MM-DD (the Monday). */
+  r.get('/api/domo/goals', async (ctx) => {
+    link.verify(ctx.req);
+    const week = String(ctx.query.get('week') || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(week)) throw new HttpError(400, 'bad_week');
+    const rows = await db.many('SELECT person, name, goals, created_at, updated_at FROM store_goals WHERE week=$1 ORDER BY updated_at', [week]);
+    return { week, goals: rows };
+  }, { auth: false, csrf: false });
+
   r.get('/api/domo/watch-events', async (ctx) => {
     link.verify(ctx.req);
     const since = ctx.query.get('since'); const d = since ? new Date(since) : new Date(0);
