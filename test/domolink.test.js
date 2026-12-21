@@ -167,3 +167,10 @@ test('scheduled post can be held, re-targeted and released', async () => {
   const p = await h.db.one('SELECT audience FROM posts WHERE id=$1', [r.data.id]);
   assert.equal(p.audience.all, false); assert.equal(p.audience.regions.length, 1);
 });
+
+test('store list from Huddle fills the /join store picker', async () => {
+  const r = await call('POST', '/api/domo/stores', { stores: [{ number: 87, name: 'HARLINGEN1', state: 'TX', region: 'South Texas (9206)' }] });
+  assert.equal(r.status, 200); assert.equal(r.data.stores, 1);
+  const page = await (await fetch(base + '/join')).text();
+  assert.match(page, /HARLINGEN1/);
+});

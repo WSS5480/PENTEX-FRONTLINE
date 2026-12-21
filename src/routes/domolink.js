@@ -261,6 +261,19 @@ module.exports = (r) => {
     return { id, status: now.status, send_at: now.send_at, recipients: aud.all ? 'all' : (aud.users || []).length + (aud.stores || []).length + (aud.regions || []).length + (aud.roles || []).length };
   }, { auth: false, csrf: false });
 
+  /** Every active store from Huddle, so the /join store list is complete even before anyone at a store signs up (Dec 20 2026: #87 missing). */
+  r.post('/api/domo/stores', async (ctx) => {
+    const who = link.verify(ctx.req);
+    const b = await ctx.body();
+    let n = 0;
+    for (const x of (Array.isArray(b.stores) ? b.stores : []).slice(0, 500)) {
+      const regionId = x.region ? await roster.ensureRegion(String(x.region)) : null;
+      if (await roster.ensureStore(x.number, { name: String(x.name || '').trim(), state: String(x.state || ''), regionId })) n++;
+    }
+    await audit(who, 'stores', `${n} stores`);
+    return { stores: n };
+  }, { auth: false, csrf: false });
+
   r.post('/api/domo/upload', async (ctx) => {
     const who = link.verify(ctx.req);
     const n = await db.one(`SELECT count(*)::int AS n FROM audit_log WHERE action='domo:upload' AND created_at > now() - interval '1 day'`);
