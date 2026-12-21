@@ -290,3 +290,6 @@ Added during the build:
 
 ## 2026-12-18 — /join requires a store for store people
 - 22 of 54 sign-ups came in with no store and weren't matched to the Huddle roster. Store managers / staff must now pick a store (err_store); Regional Managers and Executives may leave it blank. test/join.test.js covers it. 134/134 tests pass.
+
+## 2026-12-20 — Hold / re-target a scheduled Domo post
+- POST /api/domo/posts/:id/target (Domo link key): {hold:true} → draft (nothing sends), {audience:{ext_ids|stores|regions|roles|all}} → new recipients (resolved at send time), {release:true} → scheduled again. Only source='domo' posts in scheduled/draft. Used to hold post 5 (Tom's Monday Dec 21 video) until Steve's test group is set.

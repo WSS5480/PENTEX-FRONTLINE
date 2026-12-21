@@ -241,6 +241,26 @@ module.exports = (r) => {
     return { id: m.id, changed: fx.changed, size: fx.size || null };
   }, { auth: false, csrf: false });
 
+  /**
+   * Hold, release or re-target a scheduled post that came from Domo (Dec 20 2026: the test rollout must go only to the group Steve picked).
+   * body: { hold?:true } → back to draft, nothing sends; { audience?:{...} } → new recipients (resolved at send time); { release?:true } → scheduled again.
+   */
+  r.post('/api/domo/posts/:id/target', async (ctx) => {
+    const who = link.verify(ctx.req);
+    const b = await body(ctx.req);
+    const id = Number(ctx.params.id) || 0;
+    const p = await db.one(`SELECT id, status, source FROM posts WHERE id=$1`, [id]);
+    if (!p || p.source !== 'domo') throw new HttpError(404, 'not_found');
+    if (!['scheduled', 'draft'].includes(p.status)) throw new HttpError(409, 'already_' + p.status);
+    if (b.audience) { const a = await mapAudience(b.audience); await db.query(`UPDATE posts SET audience=$1 WHERE id=$2`, [JSON.stringify(a), id]); }
+    if (b.hold) await db.query(`UPDATE posts SET status='draft' WHERE id=$1`, [id]);
+    else if (b.release) await db.query(`UPDATE posts SET status='scheduled' WHERE id=$1`, [id]);
+    const now = await db.one(`SELECT id, status, send_at, audience FROM posts WHERE id=$1`, [id]);
+    await audit(who, 'target', `post ${id} ${b.hold ? 'hold' : b.release ? 'release' : ''} ${b.audience ? 'audience' : ''}`.trim());
+    const aud = typeof now.audience === 'string' ? JSON.parse(now.audience) : now.audience;
+    return { id, status: now.status, send_at: now.send_at, recipients: aud.all ? 'all' : (aud.users || []).length + (aud.stores || []).length + (aud.regions || []).length + (aud.roles || []).length };
+  }, { auth: false, csrf: false });
+
   r.post('/api/domo/upload', async (ctx) => {
     const who = link.verify(ctx.req);
     const n = await db.one(`SELECT count(*)::int AS n FROM audit_log WHERE action='domo:upload' AND created_at > now() - interval '1 day'`);
