@@ -211,7 +211,7 @@ const en = {
       too_many_attempts: 'Too many tries. Request a new code.', bad_origin: 'Please reload the app and try again.',
       empty_post: 'Add a headline or message.', empty_audience: 'Pick who should get this.', audience_out_of_scope: 'You can only send to your own store or region.',
       bad_link: 'Links must start with https://', bad_send_at: 'Check the send time.', bad_image: 'That photo could not be used.', bad_video: 'That video could not be found.',
-      already_sent: 'Already sent - it can no longer be cancelled.', too_large: 'That file is too big.', unsupported_type: 'That file type is not supported.',
+      already_sent: 'Already sent - it can no longer be cancelled.', not_scheduled: 'That message is not waiting to send.', too_large: 'That file is too big.', unsupported_type: 'That file type is not supported.',
       empty_file: 'That file is empty.', title_required: 'Add a title.', bad_media: 'Upload the video first.', empty_message: 'Type a message.',
       bad_category: 'Pick a category.', story_too_short: 'Tell us a little more.', already_used_or_missing: 'Already marked as used.',
       commitment_required: 'Write your one commitment.', bad_metric: 'Pick a metric.', name_phone_role_required: 'Name, a valid phone and role are required.',

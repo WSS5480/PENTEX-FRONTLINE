@@ -251,7 +251,7 @@ module.exports = (r) => {
     const id = Number(ctx.params.id) || 0;
     const p = await db.one(`SELECT id, status, source FROM posts WHERE id=$1`, [id]);
     if (!p || p.source !== 'domo') throw new HttpError(404, 'not_found');
-    if (!['scheduled', 'draft'].includes(p.status)) throw new HttpError(409, 'already_' + p.status);
+    if (!['scheduled', 'draft'].includes(p.status)) throw new HttpError(409, 'not_scheduled');
     if (b.audience) { const a = await mapAudience(b.audience); await db.query(`UPDATE posts SET audience=$1 WHERE id=$2`, [JSON.stringify(a), id]); }
     if (b.hold) await db.query(`UPDATE posts SET status='draft' WHERE id=$1`, [id]);
     else if (b.release) await db.query(`UPDATE posts SET status='scheduled' WHERE id=$1`, [id]);
