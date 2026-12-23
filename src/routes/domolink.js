@@ -83,7 +83,10 @@ module.exports = (r) => {
       const byExt = extId ? await db.one('SELECT id, region_id, role, ext_id, sms_opt_out FROM users WHERE ext_id=$1', [extId]) : null;
       const byPhone = await db.one('SELECT id, region_id, role, ext_id, sms_opt_out FROM users WHERE phone=$1', [phone]);
       // The phone only identifies the same person when it isn't already tied to a different Domo id.
-      if (!byExt && byPhone && byPhone.ext_id && byPhone.ext_id !== extId) { out.errors.push({ ext_id: extId, error: 'phone belongs to another employee' }); continue; }
+      // Dec 23 2026 (Caylee #593's sign-up landed on her old #588 staff record): replaces_ext_id moves a person's phone to their
+      // right Domo record — only when the phone's current owner is exactly that old record.
+      const moving = !byExt && byPhone && p.replaces_ext_id && byPhone.ext_id === String(p.replaces_ext_id);
+      if (!moving && !byExt && byPhone && byPhone.ext_id && byPhone.ext_id !== extId) { out.errors.push({ ext_id: extId, error: 'phone belongs to another employee' }); continue; }
       if (byExt && byPhone && byPhone.id !== byExt.id) { out.errors.push({ ext_id: extId, error: 'phone belongs to another employee' }); continue; }
       const existing = byExt || byPhone;
       // Leaders managed in Frontline (exec/admin) are never changed by a Domo sync.

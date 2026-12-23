@@ -201,3 +201,17 @@ test('/join store field accepts a typed number or city', async () => {
   const bad = await fetch(base + '/join', { method: 'POST', body: new URLSearchParams({ step: 'send', name: 'X Y', phone: '5125550999', store: '99999', role: 'Store Manager', consent: '1' }), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
   assert.equal(bad.status, 400);
 });
+
+test('replaces_ext_id moves a phone from an old Domo record to the right one, and only then', async () => {
+  await call('POST', '/api/domo/stores', { stores: [{ number: 588, name: 'SAN MARCOS' }, { number: 593, name: 'RIVERSIDE' }] });
+  const base1 = { name: 'Caylee Test', phone: '5125557119', opt_in: true, opt_in_date: '2026-12-18', active: true };
+  await call('POST', '/api/domo/people', { people: [{ ...base1, ext_id: 'ee:T1', role: 'Store Staff', store: '588' }] });
+  const no = await call('POST', '/api/domo/people', { people: [{ ...base1, ext_id: 'sm:T593', role: 'Store Manager', store: '593' }] });
+  assert.equal(no.data.errors[0].error, 'phone belongs to another employee');
+  const wrong = await call('POST', '/api/domo/people', { people: [{ ...base1, ext_id: 'sm:T593', role: 'Store Manager', store: '593', replaces_ext_id: 'ee:OTHER' }] });
+  assert.equal(wrong.data.errors.length, 1);
+  const ok = await call('POST', '/api/domo/people', { people: [{ ...base1, ext_id: 'sm:T593', role: 'Store Manager', store: '593', replaces_ext_id: 'ee:T1' }] });
+  assert.equal(ok.data.errors.length, 0, JSON.stringify(ok.data)); assert.equal(ok.data.updated, 1);
+  const u = await h.db.one(`SELECT u.ext_id, u.role, s.number FROM users u JOIN stores s ON s.id=u.store_id WHERE u.phone LIKE '%5125557119'`);
+  assert.equal(u.ext_id, 'sm:T593'); assert.equal(u.role, 'manager'); assert.equal(u.number, 593);
+});
