@@ -16,7 +16,7 @@ after(h.stop);
 test('/join form renders with stores and consent wording', async () => {
   const r = await fetch(base + '/join?s=2');
   assert.equal(r.status, 200); const t = await r.text();
-  assert.match(t, /Text me a code/); assert.match(t, /value="2" selected/); assert.match(t, /STOP to opt out/);
+  assert.match(t, /Text me a code/); assert.match(t, /name="store"[^>]*value="#?2[ "]/); assert.match(t, /STOP to opt out/);
 });
 
 test('sign-up needs consent, a valid phone and a name', async () => {

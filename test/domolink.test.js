@@ -187,3 +187,17 @@ test('complete store list from Huddle takes closed stores off /join', async () =
   page = await (await fetch(base + '/join')).text();
   assert.doesNotMatch(page, /SHUTTING/); assert.match(page, /OPEN21/);
 });
+
+test('/join store field accepts a typed number or city', async () => {
+  await call('POST', '/api/domo/stores', { stores: [{ number: 359, name: 'AUBURN', state: 'WA', region: 'Washington / Arizona (9130)' }] });
+  const page = await (await fetch(base + '/join')).text();
+  assert.match(page, /<datalist id="storelist">[\s\S]*#359 AUBURN/);
+  for (const v of ['#359 AUBURN', '359', 'auburn']) {
+    const body = new URLSearchParams({ step: 'send', name: 'Test Person', phone: '5125550' + String(100 + ['#359 AUBURN', '359', 'auburn'].indexOf(v)), store: v, role: 'Store Manager', consent: '1' });
+    const r = await fetch(base + '/join', { method: 'POST', body, headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+    const row = await h.db.one('SELECT store FROM sms_signups WHERE phone LIKE $1 ORDER BY id DESC LIMIT 1', ['%' + body.get('phone')]);
+    assert.ok(row, `sign-up saved for ${v} (status ${r.status})`); assert.equal(Number(row.store), 359, v);
+  }
+  const bad = await fetch(base + '/join', { method: 'POST', body: new URLSearchParams({ step: 'send', name: 'X Y', phone: '5125550999', store: '99999', role: 'Store Manager', consent: '1' }), headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+  assert.equal(bad.status, 400);
+});

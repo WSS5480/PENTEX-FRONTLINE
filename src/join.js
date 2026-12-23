@@ -25,6 +25,13 @@ function page(title, body) {
 const field = (label, html) => `<p><label><b>${escHtml(label)}</b><br>${html}</label></p>`;
 const inp = 'style="width:100%;max-width:420px;padding:10px;font-size:17px;border:1px solid #bbb;border-radius:8px"';
 
+async function storeFrom(v) {
+  const t = String(v || '').trim(); if (!t) return null;
+  const m = t.match(/^#?\s*(\d{1,6})\b/);
+  if (m) { const r = await db.one('SELECT number FROM stores WHERE number=$1 AND active', [Number(m[1])]); return r ? r.number : null; }
+  const rows = await db.many('SELECT number FROM stores WHERE active AND lower(name)=lower($1)', [t.replace(/\s+/g, ' ')]);
+  return rows.length === 1 ? rows[0].number : null;
+}
 async function formPage(q = {}, err = '') {
   const stores = await db.many('SELECT number, name FROM stores WHERE active ORDER BY number').catch(() => []);
   const s = String(q.s || q.store || '');
@@ -34,8 +41,8 @@ ${err ? `<p style="color:#b42318;font-weight:700">${escHtml(err)}</p>` : ''}
 <input type="hidden" name="step" value="send"><input type="hidden" name="ref" value="${escHtml(String(q.r || q.ref || '').slice(0, 60))}">
 ${field(J.name, `<input name="name" required maxlength="80" autocomplete="name" value="${escHtml(q.name || '')}" ${inp}>`)}
 ${field(J.phone, `<input name="phone" required type="tel" inputmode="tel" autocomplete="tel" placeholder="(555) 555-5555" value="${escHtml(q.phone || '')}" ${inp}>`)}
-${field(J.store, stores.length ? `<select name="store" ${inp}><option value="">${escHtml(J.store_pick)}</option>${stores.map((x) => `<option value="${x.number}" ${String(x.number) === s ? 'selected' : ''}>#${x.number} ${escHtml(x.name || '')}</option>`).join('')}</select>`
-  : `<input name="store" inputmode="numeric" maxlength="6" value="${escHtml(s)}" ${inp}>`)}
+${field(J.store, `<input name="store" list="storelist" maxlength="40" autocomplete="off" placeholder="${escHtml(J.store_type)}" value="${escHtml(s ? (stores.find((x) => String(x.number) === s) ? `#${s} ${stores.find((x) => String(x.number) === s).name}` : s) : '')}" ${inp}>
+<datalist id="storelist">${stores.map((x) => `<option value="#${x.number} ${escHtml(x.name || '')}">`).join('')}</datalist>`)}
 ${field(J.role, `<select name="role" ${inp}>${ROLES.map((r) => `<option ${String(q.role || 'Store staff') === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`)}
 <p><label style="display:flex;gap:10px;align-items:flex-start;max-width:560px"><input type="checkbox" name="consent" value="1" required style="width:22px;height:22px;margin-top:2px"> <span>${escHtml(J.consent)}</span></label></p>
 <p><button type="submit" style="padding:12px 22px;font-size:17px;font-weight:700;border:0;border-radius:10px;background:#0f2340;color:#fff">${escHtml(J.send_code)}</button></p>
@@ -85,7 +92,8 @@ async function handle(req, res, url, headers) {
   if (limited(ip)) return html(429, await formPage(back, J.err_busy));
   const recent = await db.one(`SELECT count(*)::int AS n FROM sms_signups WHERE phone=$1 AND created_at > now() - interval '1 hour'`, [phone]);
   if (recent.n >= 3) return html(429, await formPage(back, J.err_busy));
-  const store = /^\d{1,6}$/.test(String(f.store || '')) ? Number(f.store) : null;
+  // Dec 23 2026 (#359 couldn't find itself in the long picker on a phone): stores type the number or city; "#359 AUBURN", "359" or "auburn" all work.
+  const store = await storeFrom(f.store);
   const role = ROLES.includes(f.role) ? f.role : 'Store staff';
   // Dec 18 2026: 22 sign-ups came in with no store and couldn't be matched to the store roster. Store people must pick one.
   if (!store && role !== 'Regional Manager' && role !== 'Executive') return html(400, await formPage(back, J.err_store));
