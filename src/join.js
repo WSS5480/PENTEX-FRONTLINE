@@ -26,7 +26,7 @@ const field = (label, html) => `<p><label><b>${escHtml(label)}</b><br>${html}</l
 const inp = 'style="width:100%;max-width:420px;padding:10px;font-size:17px;border:1px solid #bbb;border-radius:8px"';
 
 async function formPage(q = {}, err = '') {
-  const stores = await db.many('SELECT number, name FROM stores ORDER BY number').catch(() => []);
+  const stores = await db.many('SELECT number, name FROM stores WHERE active ORDER BY number').catch(() => []);
   const s = String(q.s || q.store || '');
   return page(J.title, `<h1>${escHtml(J.title)}</h1><p>${escHtml(J.intro)}</p>
 ${err ? `<p style="color:#b42318;font-weight:700">${escHtml(err)}</p>` : ''}

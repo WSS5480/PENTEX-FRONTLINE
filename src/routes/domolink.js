@@ -274,13 +274,21 @@ module.exports = (r) => {
   r.post('/api/domo/stores', async (ctx) => {
     const who = link.verify(ctx.req);
     const b = await ctx.body();
-    let n = 0;
+    let n = 0; const keep = [];
     for (const x of (Array.isArray(b.stores) ? b.stores : []).slice(0, 500)) {
       const regionId = x.region ? await roster.ensureRegion(String(x.region)) : null;
-      if (await roster.ensureStore(x.number, { name: String(x.name || '').trim(), state: String(x.state || ''), regionId })) n++;
+      const id = await roster.ensureStore(x.number, { name: String(x.name || '').trim(), state: String(x.state || ''), regionId });
+      if (id) { n++; keep.push(id); }
     }
-    await audit(who, 'stores', `${n} stores`);
-    return { stores: n };
+    // Dec 23 2026 (Steve: #105, #398, #1057 are closed): complete=true means this is Huddle's whole open-store list, so any store
+    // not on it is closed and comes off the /join list. Guarded so a short or failed list can't close the company.
+    let closed = 0;
+    if (b.complete === true && keep.length >= 20) {
+      const r = await db.many('UPDATE stores SET active=false WHERE active AND NOT (id = ANY($1::int[])) RETURNING number', [keep]);
+      closed = r.length;
+    }
+    await audit(who, 'stores', `${n} stores${closed ? `, ${closed} closed` : ''}`);
+    return { stores: n, closed };
   }, { auth: false, csrf: false });
 
   r.post('/api/domo/upload', async (ctx) => {

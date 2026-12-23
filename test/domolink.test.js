@@ -174,3 +174,16 @@ test('store list from Huddle fills the /join store picker', async () => {
   const page = await (await fetch(base + '/join')).text();
   assert.match(page, /HARLINGEN1/);
 });
+
+test('complete store list from Huddle takes closed stores off /join', async () => {
+  const open = Array.from({ length: 22 }, (_, i) => ({ number: 7000 + i, name: 'OPEN' + i, state: 'TX', region: 'South Texas (9206)' }));
+  await call('POST', '/api/domo/stores', { stores: [...open, { number: 7999, name: 'SHUTTING', state: 'TX' }] });
+  let page = await (await fetch(base + '/join')).text();
+  assert.match(page, /SHUTTING/);
+  const short = await call('POST', '/api/domo/stores', { stores: open.slice(0, 5), complete: true });
+  assert.equal(short.data.closed, 0, 'a short list never closes stores');
+  const r = await call('POST', '/api/domo/stores', { stores: open, complete: true });
+  assert.equal(r.status, 200); assert.ok(r.data.closed >= 1);
+  page = await (await fetch(base + '/join')).text();
+  assert.doesNotMatch(page, /SHUTTING/); assert.match(page, /OPEN21/);
+});
