@@ -59,3 +59,9 @@ test('end to end on a real clip (runs when ASR_MODEL_DIR and CLEAN_TEST_CLIP are
   assert.ok(r.outFile && fs.existsSync(r.outFile)); assert.ok(r.plan.cutSeconds > 2); assert.ok(r.plan.bleepWords.length >= 1);
   fs.unlinkSync(r.outFile);
 });
+
+test('[BLANK_AUDIO] and (music) markers are not words', () => {
+  const p = clean.plan([W(' Hi', 1, 1.3), W(' [BLANK', 3, 9), W('_AUDIO]', 9, 9)], [{ start: 1.5, end: 10 }], 10, { maxCutShare: 1 });
+  assert.ok(p.keep.every(([a, b]) => b < 2.5), JSON.stringify(p.keep));
+});
+test('memory guard reads a number', () => { assert.ok(clean.memoryMB() > 100); });

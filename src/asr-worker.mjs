@@ -9,7 +9,8 @@ try {
   const { pipeline, env } = await import('@huggingface/transformers');
   if (process.env.ASR_MODEL_DIR) { env.localModelPath = process.env.ASR_MODEL_DIR; env.allowRemoteModels = false; }
   else env.cacheDir = process.env.MODELS_DIR || (process.env.RENDER ? '/var/data/models' : path.join(process.cwd(), 'models'));
-  const asr = await pipeline('automatic-speech-recognition', MODEL, { dtype: 'q8' });
+  // lean ONNX settings: ~590 MB peak instead of ~1 GB for base.en (measured Dec 27 2026), a little slower
+  const asr = await pipeline('automatic-speech-recognition', MODEL, { dtype: 'q8', session_options: { enableCpuMemArena: false, enableMemPattern: false, intraOpNumThreads: 1, interOpNumThreads: 1, executionMode: 'sequential' } });
   const buf = fs.readFileSync(process.argv[2]);
   const audio = new Float32Array(buf.buffer, buf.byteOffset, Math.floor(buf.length / 4));
   const pieces = process.argv[3] ? JSON.parse(fs.readFileSync(process.argv[3], 'utf8')) : [[0, audio.length / 16000]];

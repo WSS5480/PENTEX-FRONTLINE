@@ -30,7 +30,7 @@ const DEFAULTS = { maxFiller: 1.0, snapEnd: 0.7, snapStart: 0.12, pad: 0.12, lea
 function plan(words, silences, duration, opts = {}) {
   const o = { ...DEFAULTS, ...opts };
   const want = { silence: opts.silence !== false, fillers: opts.fillers !== false, bleep: opts.bleep !== false };
-  const ws = (words || []).filter((w) => isFinite(w.start) && isFinite(w.end) && w.end > w.start && /[a-z0-9]/i.test(w.text || ''));
+  const ws = (words || []).filter((w) => isFinite(w.start) && isFinite(w.end) && w.end > w.start && /[a-z0-9]/i.test(w.text || '') && !/[\[\]()_]/.test(w.text || ''));   // [BLANK_AUDIO], (music) are not words
   const bleep = want.bleep ? ws.filter((w) => isSwear(w.text)).map((w) => [Math.max(0, w.start - 0.03), Math.min(duration, w.end + 0.03)]) : [];
   const bleepWords = want.bleep ? ws.filter((w) => isSwear(w.text)).map((w) => String(w.text).trim()) : [];
   const nothing = (reason) => ({ keep: [[0, duration]], bleep, bleepWords, cutSeconds: 0, outSeconds: duration, skipped: reason });
@@ -144,7 +144,7 @@ async function render(input, output, p, info) {
   await fs.promises.writeFile(script, parts.join(';\n'));
   try {
     await run(['-v', 'error', '-y', '-i', input, '-filter_complex_script', script, ...maps,
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '22', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', output]);
+      '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '2', '-x264-params', 'rc-lookahead=10', '-crf', '22', '-r', '30', '-c:a', 'aac', '-b:a', '160k', '-movflags', '+faststart', output]);
   } finally { await fs.promises.unlink(script).catch(() => {}); }
 }
 
@@ -181,6 +181,17 @@ function chunksAtPauses(silences, duration, max = 25) {
   return out;
 }
 
+/* Memory the server may use (container limit). Whisper + the video re-encode need ~600 MB on top of the web app, so cleanup
+   only runs on a server with at least MIN_MB (Render "Standard", 2 GB). On the 512 MB starter plan it crashed the server. */
+const MIN_MB = Number(process.env.CLEAN_MIN_MEMORY_MB || 1500);
+function memoryMB() {
+  for (const f of ['/sys/fs/cgroup/memory.max', '/sys/fs/cgroup/memory/memory.limit_in_bytes']) {
+    try { const v = fs.readFileSync(f, 'utf8').trim(); if (/^\d+$/.test(v) && Number(v) < 1e15) return Math.round(Number(v) / 1048576); } catch {}
+  }
+  return Math.round(require('os').totalmem() / 1048576);
+}
+const canRun = () => memoryMB() >= MIN_MB;
+
 /* ---------- jobs (one at a time; the box is small) ---------- */
 let busy = false;
 async function enqueue(mediaId, opts, who) {
@@ -189,7 +200,7 @@ async function enqueue(mediaId, opts, who) {
   return row;
 }
 async function pump() {
-  if (busy) return; busy = true;
+  if (busy || !canRun()) return; busy = true;
   try {
     for (;;) {
       const job = await db.one(`UPDATE clean_jobs SET status='working', started_at=now() WHERE id=(SELECT id FROM clean_jobs WHERE status='queued' ORDER BY id LIMIT 1) RETURNING *`);
@@ -232,4 +243,4 @@ async function useVersion(jobId, which) {
   const r = await db.query(`UPDATE videos SET media_id=$2 WHERE media_id=$1`, [from, to]);
   return { media_id: to, videos: r.rowCount };
 }
-module.exports = { useVersion, plan, isSwear, parseSilences, chunksAtPauses, cleanFile, enqueue, pump, resume, SWEARS };
+module.exports = { memoryMB, canRun, MIN_MB, useVersion, plan, isSwear, parseSilences, chunksAtPauses, cleanFile, enqueue, pump, resume, SWEARS };

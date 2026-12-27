@@ -250,6 +250,7 @@ module.exports = (r) => {
     const b = await ctx.body().catch(() => ({}));
     const m = await db.one(`SELECT id FROM media WHERE id=$1 AND kind='video'`, [Number(ctx.params.id) || 0]);
     if (!m) throw new HttpError(404, 'not_found');
+    if (!clean.canRun()) throw new HttpError(503, 'clean_needs_memory');
     const busy = await db.one(`SELECT count(*)::int AS n FROM clean_jobs WHERE status IN ('queued','working')`);
     if (busy.n >= 5) throw new HttpError(429, 'too_many');
     const opts = { silence: b.silence !== false, fillers: b.fillers !== false, bleep: b.bleep !== false };
