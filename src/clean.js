@@ -210,6 +210,8 @@ async function pump() {
           cut: r.outFile ? r.plan.cutSeconds : 0, cuts: Math.max(0, (r.plan.keep || []).length - 1), bleeped: r.plan.bleepWords || [], skipped: r.plan.skipped || (!r.outFile ? 'Nothing to clean' : ''),
           transcript: (r.words || []).map((w) => w.text).join('').trim().slice(0, 20000) };
         await db.query(`UPDATE clean_jobs SET status='done', out_media_id=$2, result=$3, finished_at=now() WHERE id=$1`, [job.id, outId, JSON.stringify(result)]);
+        // A video already published from this file plays the cleaned one from now on (switch back: useVersion).
+        if (outId) await db.query(`UPDATE videos SET media_id=$2 WHERE media_id=$1`, [job.media_id, outId]);
       } catch (e) {
         await db.query(`UPDATE clean_jobs SET status='failed', error=$2, finished_at=now() WHERE id=$1`, [job.id, String(e.message || e).slice(0, 500)]);
       }
@@ -219,4 +221,12 @@ async function pump() {
 /** Boot: jobs cut off by a restart go back in the queue. */
 async function resume() { await db.query(`UPDATE clean_jobs SET status='queued' WHERE status='working'`).catch(() => {}); setImmediate(pump); }
 
-module.exports = { plan, isSwear, parseSilences, chunksAtPauses, cleanFile, enqueue, pump, resume, SWEARS };
+/** Point published videos at the original or the cleaned file of a finished job. */
+async function useVersion(jobId, which) {
+  const j = await db.one(`SELECT media_id, out_media_id FROM clean_jobs WHERE id=$1 AND status='done'`, [jobId]);
+  if (!j || !j.out_media_id) return null;
+  const [from, to] = which === 'original' ? [j.out_media_id, j.media_id] : [j.media_id, j.out_media_id];
+  const r = await db.query(`UPDATE videos SET media_id=$2 WHERE media_id=$1`, [from, to]);
+  return { media_id: to, videos: r.rowCount };
+}
+module.exports = { useVersion, plan, isSwear, parseSilences, chunksAtPauses, cleanFile, enqueue, pump, resume, SWEARS };

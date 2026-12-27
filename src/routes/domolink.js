@@ -257,6 +257,13 @@ module.exports = (r) => {
     await audit(who, 'clean', `media ${m.id} job ${job.id}`);
     return { job: job.id, status: job.status };
   }, { auth: false, csrf: false });
+  r.post('/api/domo/clean/:job/use', async (ctx) => {
+    const who = link.verify(ctx.req); const b = await ctx.body().catch(() => ({}));
+    const r2 = await clean.useVersion(Number(ctx.params.job) || 0, b.version === 'original' ? 'original' : 'cleaned');
+    if (!r2) throw new HttpError(404, 'not_found');
+    await audit(who, 'clean-use', `job ${ctx.params.job} ${b.version}`);
+    return r2;
+  }, { auth: false, csrf: false });
   r.get('/api/domo/clean/:job', async (ctx) => {
     link.verify(ctx.req);
     const j = await db.one(`SELECT id, media_id, status, out_media_id, result, error, created_at, started_at, finished_at,
