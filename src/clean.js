@@ -220,7 +220,9 @@ async function pump() {
   } finally { busy = false; }
 }
 /** Boot: jobs cut off by a restart go back in the queue. */
-async function resume() { await db.query(`UPDATE clean_jobs SET status='queued' WHERE status='working'`).catch(() => {}); setImmediate(pump); }
+// A job that was running when the server restarted is NOT retried: if it ran the box out of memory, retrying restarts the server
+// again and again (seen Dec 27 2026 on the 512 MB starter plan).
+async function resume() { await db.query(`UPDATE clean_jobs SET status='failed', error='Stopped by a server restart (not enough memory on the video server)', finished_at=now() WHERE status='working'`).catch(() => {}); setImmediate(pump); }
 
 /** Point published videos at the original or the cleaned file of a finished job. */
 async function useVersion(jobId, which) {
