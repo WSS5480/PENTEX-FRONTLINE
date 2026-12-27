@@ -66,7 +66,7 @@ async function cleanTemp(maxAgeMs = 3600 * 1000) {
   ensureDir();
   let n = 0;
   for (const f of await fs.promises.readdir(config.mediaDir)) {
-    if (!f.startsWith('.up-')) continue;
+    if (!f.startsWith('.up-') && !f.startsWith('.cl-')) continue;
     const p = path.join(config.mediaDir, f);
     try { if (Date.now() - (await fs.promises.stat(p)).mtimeMs > maxAgeMs) { await fs.promises.unlink(p); n++; } } catch {}
   }

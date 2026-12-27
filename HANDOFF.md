@@ -312,3 +312,10 @@ their goals by 3pm on mondays". Any watch item whose ref is huddle:monday[-text|
 (3 lines, up to 5 saved) under the video/message. POST /api/w/:token/goals → store_goals(week, person) upsert. Domo reads
 GET /api/domo/goals?week=<Monday>. Huddle rolls people up to stores; Code Engine sendGoalAlerts alerts at 3 PM store time.
 - Dec 21 2026 ("Keep results to plan weekly. add to monday huddle"): the Monday form first shows the person's goals from the previous Monday with Hit / Partly / Missed; saved into that row's results (store_goals.results, results_at). /api/domo/goals returns results.
+
+## 2026-12-27 — Videographer cleanup (dead air, um/uh, bleep)
+- Steve: "Run video through the videographer to ensure the spaces the uhs, and profanity bleeped. We built this." It had NOT been built (Dec 17 checklist: "bleep not in app"); built now.
+- src/clean.js + src/asr-worker.mjs: Whisper base.en (onnx-community/whisper-base.en_timestamped, q8, @huggingface/transformers, CPU) in a forked process for word timestamps; ffmpeg silencedetect (-34 dB, 0.4 s). Keep = words ± pad, edges snapped to real quiet points (Whisper ends run early), long pauses taken out (keeps ~0.18 s), untranscribed voice > 1.0 s kept (missed words, not fillers). Swear list → 1 kHz bleep. Plan cutting > 60% → left as filmed. Audio transcribed in ≤25 s pieces split at pauses (Whisper's own 30 s chunking lost ~60% of words on a 4-min test).
+- Model downloads once to /var/data/models (MODELS_DIR) on first job; ASR_MODEL_DIR = offline model folder for tests.
+- API: POST /api/domo/media/:id/clean {silence,fillers,bleep} → {job}; GET /api/domo/clean/:job → status/result {before, after, cut, cuts, bleeped[], skipped, transcript}, out_media_id. Original media untouched. Jobs run one at a time; restart re-queues.
+- Timing: 4-min 1080p clip = 150 s on one full core → expect ~5 min on Render starter (0.5 CPU).

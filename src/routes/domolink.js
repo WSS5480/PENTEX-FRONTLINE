@@ -6,6 +6,7 @@ function fallbackParam(v) { if (v === undefined || v === null || v === '') retur
 const db = require('../db');
 const org = require('../org');
 const media = require('../media');
+const clean = require('../clean');
 const delivery = require('../delivery');
 const roster = require('../roster');
 const link = require('../domolink');
@@ -241,6 +242,27 @@ module.exports = (r) => {
       FROM tip_submissions t JOIN watch_items w ON w.id=t.item_id JOIN media m ON m.id=t.media_id WHERE t.id > $1 ORDER BY t.id LIMIT 200`, [since]);
     const base = (require('../config').publicUrl || '').replace(/\/+$/, '');
     return { tips: rows.map((r) => ({ ...r, url: base + link.mediaUrl(r.media_id) })) };
+  }, { auth: false, csrf: false });
+
+  /** Videographer cleanup (Dec 27 2026): cut dead air and um/uh, bleep swearing → a new video; the original stays. */
+  r.post('/api/domo/media/:id/clean', async (ctx) => {
+    const who = link.verify(ctx.req);
+    const b = await ctx.body().catch(() => ({}));
+    const m = await db.one(`SELECT id FROM media WHERE id=$1 AND kind='video'`, [Number(ctx.params.id) || 0]);
+    if (!m) throw new HttpError(404, 'not_found');
+    const busy = await db.one(`SELECT count(*)::int AS n FROM clean_jobs WHERE status IN ('queued','working')`);
+    if (busy.n >= 5) throw new HttpError(429, 'too_many');
+    const opts = { silence: b.silence !== false, fillers: b.fillers !== false, bleep: b.bleep !== false };
+    const job = await clean.enqueue(m.id, opts, who.name);
+    await audit(who, 'clean', `media ${m.id} job ${job.id}`);
+    return { job: job.id, status: job.status };
+  }, { auth: false, csrf: false });
+  r.get('/api/domo/clean/:job', async (ctx) => {
+    link.verify(ctx.req);
+    const j = await db.one(`SELECT id, media_id, status, out_media_id, result, error, created_at, started_at, finished_at,
+      (SELECT count(*)::int FROM clean_jobs q WHERE q.status='queued' AND q.id < c.id) AS ahead FROM clean_jobs c WHERE id=$1`, [Number(ctx.params.job) || 0]);
+    if (!j) throw new HttpError(404, 'not_found');
+    return j;
   }, { auth: false, csrf: false });
 
   /** Re-save an already uploaded video so it starts playing at once (index first, streams copied). */
