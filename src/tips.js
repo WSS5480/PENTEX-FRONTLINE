@@ -28,8 +28,8 @@ function page(inner) {
 header{background:#0f2142;color:#fff;padding:12px 16px;display:flex;align-items:center;gap:10px;font-weight:700}header i{width:28px;height:28px;border-radius:8px;background:#f2b21c;display:inline-block}
 main{max-width:560px;margin:0 auto;padding:12px}.card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 2px 10px rgba(0,0,0,.06);margin-bottom:12px}
 h1{font-size:20px;margin:2px 0 8px}.muted{color:#5b6475;font-size:13px}.stage{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:9/16;max-height:62vh;margin:0 auto}
-.stage video{width:100%;height:100%;object-fit:cover;display:block}.prompt{position:absolute;left:0;right:0;bottom:0;padding:14px;background:linear-gradient(transparent,rgba(0,0,0,.8));color:#fff;font-size:18px;line-height:1.35}
-.prompt b{color:#f2b21c;display:block;font-size:13px;letter-spacing:.5px;text-transform:uppercase}.timer{position:absolute;top:10px;left:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:20px;padding:4px 10px;font-weight:700}
+.stage video{width:100%;height:100%;object-fit:cover;display:block}.prompt{position:absolute;left:0;right:0;top:0;padding:14px 14px 30px;background:linear-gradient(rgba(0,0,0,.8) 65%,transparent);color:#fff;font-size:18px;line-height:1.35}
+.prompt b{color:#f2b21c;display:block;font-size:13px;letter-spacing:.5px;text-transform:uppercase}.timer{position:absolute;bottom:10px;left:10px;z-index:2;background:rgba(0,0,0,.6);color:#fff;border-radius:20px;padding:4px 10px;font-weight:700}
 .timer.rec{background:#c62828}button,.btn{font-size:17px;font-weight:700;padding:13px 16px;border-radius:10px;border:0;background:#f2b21c;color:#0f2142;width:100%;margin-top:10px;display:block;text-align:center;cursor:pointer}
 .btn2{background:#e8ecf3}.row{display:flex;gap:8px}.row>*{flex:1}input,textarea{width:100%;font:inherit;padding:10px;border:1px solid #d3d8e2;border-radius:10px;margin-top:4px}
 label{font-weight:600;font-size:14px;display:block;margin-top:10px}ol{padding-left:20px;margin:6px 0}.bar{height:8px;background:#e8ecf3;border-radius:6px;overflow:hidden;margin-top:10px}.bar i{display:block;height:100%;width:0;background:#127a4a}
@@ -79,6 +79,8 @@ module.exports = (r) => {
     const note = dec('x-tip-note').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, 300);
     const row = await db.one(`INSERT INTO tip_submissions(item_id, person, name, media_id, title, note) VALUES($1,$2,$3,$4,$5,$6) RETURNING id`,
       [item.id, p.p, String(p.n || '').slice(0, 60), m.id, title, note]);
+    // Dec 27 2026: phone tip videos go through the videographer cleanup (dead air, um/uh, bleep) before Tom sees them
+    require('./clean').enqueue(m.id, { silence: true, fillers: true, bleep: true }, 'tip ' + row.id).catch((e) => console.error('[tip cleanup]', e.message));
     return { ok: true, id: row.id };
   }, { auth: false, csrf: false });
 };

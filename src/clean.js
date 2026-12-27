@@ -211,7 +211,8 @@ async function pump() {
           transcript: (r.words || []).map((w) => w.text).join('').trim().slice(0, 20000) };
         await db.query(`UPDATE clean_jobs SET status='done', out_media_id=$2, result=$3, finished_at=now() WHERE id=$1`, [job.id, outId, JSON.stringify(result)]);
         // A video already published from this file plays the cleaned one from now on (switch back: useVersion).
-        if (outId) await db.query(`UPDATE videos SET media_id=$2 WHERE media_id=$1`, [job.media_id, outId]);
+        if (outId) { await db.query(`UPDATE videos SET media_id=$2 WHERE media_id=$1`, [job.media_id, outId]);
+          await db.query(`UPDATE tip_submissions SET media_id=$2 WHERE media_id=$1`, [job.media_id, outId]); }
       } catch (e) {
         await db.query(`UPDATE clean_jobs SET status='failed', error=$2, finished_at=now() WHERE id=$1`, [job.id, String(e.message || e).slice(0, 500)]);
       }

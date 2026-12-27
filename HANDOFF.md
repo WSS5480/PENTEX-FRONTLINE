@@ -320,3 +320,5 @@ GET /api/domo/goals?week=<Monday>. Huddle rolls people up to stores; Code Engine
 - API: POST /api/domo/media/:id/clean {silence,fillers,bleep} → {job}; GET /api/domo/clean/:job → status/result {before, after, cut, cuts, bleeped[], skipped, transcript}, out_media_id. Original media untouched. Jobs run one at a time; restart re-queues.
 - When a job finishes with a cleaned file, Frontline `videos` rows using the original media switch to the cleaned one; POST /api/domo/clean/:job/use {version:"original"|"cleaned"} switches back and forth.
 - Timing: 4-min 1080p clip = 150 s on one full core → expect ~5 min on Render starter (0.5 CPU).
+- Phone tip videos (/t/): cleanup queued on upload; when done, tip_submissions.media_id switches to the cleaned file.
+- Teleprompter on /t/ moved to the TOP of the camera (Steve Dec 27: "Move the prompts for the video to the top"); timer moved to the bottom.
