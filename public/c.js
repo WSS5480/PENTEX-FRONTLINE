@@ -36,7 +36,17 @@
     api('join', { code: code }).then(function (j) {
       S.token = j.token; S.name = S.name || j.to_name || 'Store manager';
       return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: j.video ? { width: { ideal: 640 }, height: { ideal: 480 } } : false })
-        .then(function (m) { S.local = m; return connect(j); }, function () { codeForm('The camera or microphone is blocked. Click the camera icon in the address bar, choose Allow, then try again.'); });
+        .then(function (m) { S.local = m; return connect(j); }, function (e) {
+          // Dec 29 2026: no camera / camera busy → join with voice only; blocked → say how to allow it
+          var n = e && e.name || '';
+          if (j.video && n !== 'NotAllowedError' && n !== 'SecurityError') {
+            return navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true }, video: false })
+              .then(function (m) { S.local = m; return connect(j); }, function () { codeForm('No working microphone was found. Plug in a headset or check your sound settings, then try again.'); });
+          }
+          codeForm(n === 'NotFoundError' ? 'No camera or microphone was found on this computer. Plug one in, then try again.'
+            : n === 'NotReadableError' ? 'Your camera is busy. Close Teams, Zoom or the Camera app, then try again.'
+            : 'The camera or microphone is blocked. Click the camera icon (or the lock) in the address bar, set Camera and Microphone to Allow, refresh, then try again.');
+        });
     }).catch(function (e) {
       codeForm(e.code === 'wrong_code' ? 'That passcode isn\'t right — check your text.' : e.code === 'locked' ? 'Too many wrong passcodes. Ask your district manager to call again.' :
         e.code === 'already_joined' ? 'This call is already joined from another computer.' : e.code === 'ended' || e.code === 'not_found' ? 'This call has ended. Ask your district manager to call again.' : 'Couldn\'t join: ' + e.message);
