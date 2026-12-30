@@ -385,7 +385,7 @@ module.exports = (r) => {
   }, { auth: false, csrf: false });
 
   /** Tracking back to Domo: video views + huddle plays + post reads since a time. */
-  /* Tuesday calls by desktop link (Dec 21 2026): Huddle opens a room with its offer, polls for the store manager's answer
+  /* Monday calls by desktop link (Dec 21 2026): Huddle opens a room with its offer, polls for the store manager's answer
      and transcript lines, and ends it. See src/calls.js. */
   const calls = require('../calls');
   r.post('/api/domo/calls', async (ctx) => {

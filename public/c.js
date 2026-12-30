@@ -1,4 +1,4 @@
-/* Buddy's Tuesday call — store manager's desktop page (/c/<id>). See src/calls.js. No login: the 4-digit passcode from the
+/* Buddy's Monday call — store manager's desktop page (/c/<id>). See src/calls.js. No login: the 4-digit passcode from the
    text unlocks the call. Desktop only (phones/tablets are turned away on the server, iPads that claim to be Macs here). */
 (function () {
   'use strict';
@@ -20,7 +20,7 @@
   if (!window.RTCPeerConnection || !navigator.mediaDevices) return card('<h1 style="margin-top:0">This browser can\'t do video calls</h1><p>Open the link in Google Chrome or Microsoft Edge on the store computer.</p>');
 
   function codeForm(err) {
-    card('<h1 style="margin-top:0">📹 Tuesday call</h1><p><b>' + esc(FROM) + '</b> is calling' + (STORE ? ' about <b>' + esc(STORE) + '</b>' : '') + '.</p>' +
+    card('<h1 style="margin-top:0">📹 Monday call</h1><p><b>' + esc(FROM) + '</b> is calling' + (STORE ? ' about <b>' + esc(STORE) + '</b>' : '') + '.</p>' +
       '<label><b>Your name</b><br><input id="nm" autocomplete="name" value="' + esc(S.name) + '" style="width:100%;padding:10px;font-size:17px;border-radius:8px;border:1px solid #889;margin:4px 0 12px"></label>' +
       '<label><b>4-digit passcode from your text</b><br><input id="pc" inputmode="numeric" maxlength="4" autocomplete="one-time-code" style="width:160px;padding:10px;font-size:28px;letter-spacing:8px;text-align:center;border-radius:8px;border:1px solid #889;margin:4px 0 12px"></label>' +
       (err ? '<p style="color:#ff8a80"><b>' + esc(err) + '</b></p>' : '') +
@@ -66,7 +66,7 @@
   function screen(j) {
     S.t0 = Date.now();
     app.innerHTML = '<div style="position:fixed;inset:0;display:flex;flex-direction:column;font:500 15px system-ui">' +
-      '<div style="display:flex;gap:10px;align-items:center;padding:10px 14px;background:#0f2340"><b>📹 Tuesday call</b><span style="opacity:.85">with ' + esc(j.from) + (j.store ? ' · ' + esc(j.store) : '') + '</span><span style="flex:1"></span><span id="st" style="opacity:.8">connecting…</span><span id="ck" style="opacity:.8"></span></div>' +
+      '<div style="display:flex;gap:10px;align-items:center;padding:10px 14px;background:#0f2340"><b>📹 Monday call</b><span style="opacity:.85">with ' + esc(j.from) + (j.store ? ' · ' + esc(j.store) : '') + '</span><span style="flex:1"></span><span id="st" style="opacity:.8">connecting…</span><span id="ck" style="opacity:.8"></span></div>' +
       '<div style="flex:1;position:relative;background:#000"><video id="rv" autoplay playsinline style="width:100%;height:100%;object-fit:contain"></video>' +
       '<video id="lv" autoplay playsinline muted style="position:absolute;right:12px;bottom:12px;width:24%;max-width:220px;border-radius:10px;border:2px solid rgba(255,255,255,.4);background:#222"></video></div>' +
       '<div style="display:flex;gap:10px;justify-content:center;padding:12px;background:#0f2340">' +

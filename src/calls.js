@@ -1,5 +1,5 @@
 'use strict';
-// Tuesday calls by desktop link (Steve, Dec 21 2026): "i would not want this to work on their cell phones. they would get the
+// Monday calls (Tuesday until Dec 30 2026) by desktop link (Steve, Dec 21 2026): "i would not want this to work on their cell phones. they would get the
 // text alert, passcode. telling them to go to their desktop and click the link in their email to join the call."
 //
 // The district manager starts the call inside Pentex Huddle (Domo). Huddle creates a room here (POST /api/domo/calls) with its
@@ -50,13 +50,13 @@ function renderPage(req, res, id, headers) {
   const html = (status, body) => send(res, status, body, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', ...headers,
     'Permissions-Policy': 'geolocation=(), microphone=(self), camera=(self)' });
   if (MOBILE.test(String(req.headers['user-agent'] || ''))) {
-    return html(200, shell("Buddy's Tuesday call", card(`<h1 style="margin-top:0">🖥️ Join on the store computer</h1>
+    return html(200, shell("Buddy's Monday call", card(`<h1 style="margin-top:0">🖥️ Join on the store computer</h1>
       <p>This call only works on the store's desktop computer, not on a phone or tablet.</p>
-      <p>Go to the store desktop, open the email <b>"Tuesday call with your district manager"</b> and click the link there. Then type the 4-digit passcode from your text.</p>`)));
+      <p>Go to the store desktop, open the email <b>"Monday call with your district manager"</b> and click the link there. Then type the 4-digit passcode from your text.</p>`)));
   }
   sweep(); const r = rooms.get(String(id || ''));
-  if (!r || r.status === 'ended') return html(404, shell("Buddy's Tuesday call", card(`<h1 style="margin-top:0">This call has ended</h1><p>Ask your district manager to call again — you'll get a new email and passcode.</p>`)));
-  return html(200, shell("Buddy's Tuesday call", `<div id="cj" data-id="${escHtml(r.id)}" data-from="${escHtml(r.from)}" data-store="${escHtml(r.storeName || (r.store ? '#' + r.store : ''))}"></div><script src="/c.js"></script>`));
+  if (!r || r.status === 'ended') return html(404, shell("Buddy's Monday call", card(`<h1 style="margin-top:0">This call has ended</h1><p>Ask your district manager to call again — you'll get a new email and passcode.</p>`)));
+  return html(200, shell("Buddy's Monday call", `<div id="cj" data-id="${escHtml(r.id)}" data-from="${escHtml(r.from)}" data-store="${escHtml(r.storeName || (r.store ? '#' + r.store : ''))}"></div><script src="/c.js"></script>`));
 }
 
 async function api(req, res, id, action) {
