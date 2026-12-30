@@ -110,7 +110,7 @@ test('Monday huddle links carry the weekly goals form; goals save per person per
   const m = await domo('POST', '/api/domo/items', { ref: 'huddle:monday-text:2026-12-28', kind: 'message', title: 'Monday huddle', body: 'Results…' });
   const other = await domo('POST', '/api/domo/items', { ref: 'huddle:msg:goals-none', kind: 'message', title: 'Inventory', body: 'x' });
   const page = await (await fetch(base + '/w/' + wl(m.data.id, 'sm:87'))).text();
-  assert.match(page, /This week's goals/); assert.match(page, /3 PM today/);
+  assert.match(page, /This week's goals/); assert.match(page, /11 AM today/);
   assert.doesNotMatch(await (await fetch(base + '/w/' + wl(other.data.id, 'sm:87'))).text(), /This week's goals/);
   assert.equal((await sameOrigin('/api/w/' + wl(other.data.id, 'sm:87') + '/goals', { goals: [{ text: 'x' }] })).status, 400, 'not a Monday link');
   assert.equal((await sameOrigin('/api/w/' + wl(m.data.id, 'sm:87') + '/goals', { goals: [{ text: '   ' }] })).status, 400, 'empty');

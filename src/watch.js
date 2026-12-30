@@ -70,7 +70,7 @@ function goalsForm(tok, week, saved, prev) {
   const rows = [0, 1, 2].map(i => `<input class="goal" maxlength="${GOAL_LEN}" placeholder="Goal ${i + 1}${i === 0 ? ' — e.g. 25 deliveries this week' : i === 1 ? ' — e.g. get 15+ past due under 8%' : ''}" value="${esc((g[i] || {}).text || '')}" style="width:100%;box-sizing:border-box;font-size:16px;padding:11px;border:1px solid #cfd6e3;border-radius:10px;margin-top:8px">`).join('');
   return `<div class="card" style="margin-top:14px" id="goals" data-week="${esc(week)}"><h1 style="font-size:19px">🎯 Weekly goals</h1>
     ${lastWeekHTML(prev)}<b>This week's goals</b>
-    <div class="muted" style="margin-top:2px">After the huddle, write your store's goals for the week. Due by <b>3 PM today</b> — your RM, Tom and Steve see them.</div>
+    <div class="muted" style="margin-top:2px">After the huddle, write your store's goals for the week. Due by <b>11 AM today</b> — your RM, Tom and Steve see them.</div>
     ${rows}<button id="goalsave">${g.length ? 'Update goals' : 'Save goals'}</button>
     <div id="goalok" class="ok" ${saved ? '' : 'hidden'}>✓ ${saved ? 'Saved ' + esc(new Date(saved.updated_at).toLocaleString('en-US', { weekday:'short', hour:'numeric', minute:'2-digit', timeZone:'America/Chicago' })) + ' CT' : 'Saved'}</div></div>`;
 }
